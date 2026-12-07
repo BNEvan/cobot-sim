@@ -1,0 +1,17 @@
+/build/
+/runs/
+/real2sim_trans/
+/real2sim-trans/
+__pycache__/
+.venv/
+.ruff_cache/
+.pytest_cache/
+*.py[cod]
+.env
+.env.*
+*.hdf5
+*.h5
+*.pt
+*.tar
+*.tar.gz
+*.usdz

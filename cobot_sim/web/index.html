@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cobot · 仿真工作站</title><link rel="stylesheet" href="/web/style.css">
+<aside><header><svg viewBox="0 0 40 40" width="38" fill="none" stroke="currentColor" stroke-width="3.6"><path d="m7 33 5-8L8 14l16-7 7 12m-9 4 4-5 8 4 1 6M2 34h19"/><circle cx="9" cy="14" r="4" fill="#123031"/><circle cx="25" cy="8" r="4" fill="#123031"/></svg><div>COBOT <small>REAL2SIM</small></div></header>
+<nav><small>工作站</small><button data-page="run">任务运行</button><button data-page="pads">手柄与校准</button><button data-page="teach">人工示教</button><small>实验</small><button data-page="policy">模型部署</button><button data-page="ppo">PPO 训练与评测</button><button data-page="files">数据与回放</button><button data-page="cal">相机对齐</button></nav>
+<footer>ISAAC SIM 6.2<br>双臂 PiPER · 仿真环境</footer></aside>
+<main><div class="top"><h1 id="title">任务运行</h1><div class="row"><span id="online">正在连接</span><button onclick="refresh()">刷新资源</button></div></div>
+<div class="metrics"><div>运行状态<b id="state">待机</b></div><div>仿真帧率<b id="fps">—</b></div><div>仿真倍率<b id="speed">—</b></div><div>可用显存<b id="gpu">—</b></div><div>手柄连接<b id="n">0</b></div></div>
+<div id="alert" hidden></div>
+<section id="pads" hidden><article><h2>输入设备 <small>工作站直连 · 自动扫描</small></h2>
+<div class="row"><button id="rf" onclick="act('rf',{on:!live('rf')})">连接 G7 Pro 六轴</button><span id="padnote"></span></div>
+<p>G7 Pro 体感支持 3537:10a8 无线接收器和 3537:10a7 有线接口。已设置自动授权时可直接点「连接 G7 Pro 六轴」。使用临时授权时，结束后先释放接口再撤销授权。</p>
+<p id="g7Status" hidden></p>
+<details><summary>输入节点、轴量程及权限建议</summary><pre id="nodes"></pre></details></article>
+<div id="devices" class="pair"></div></section>
+<div class="layout" id="work">
+<div>
+<article id="monitor"><div class="top"><h2>现场监控</h2><div class="row"><select id="view"><option value="three">三相机</option><option value="six">六视角</option></select><button onclick="$('screen').requestFullscreen()">全屏</button></div></div>
+<div id="screen"><img id="still" hidden alt="仿真静止画面"><img id="live" hidden alt="仿真实时画面"><video id="demo" muted controls playsinline hidden></video><div id="empty">等待仿真画面</div><span id="source">离线</span></div>
+<div class="row"><label><input id="rev" type="checkbox">五路观察相机</label><select id="width"><option value="320">320 × 240</option><option value="640">640 × 480</option></select>
+<label><input id="hz" type="number" min="1" max="15" value="5"> FPS</label><label><input id="reviewSave" type="checkbox">独立录像</label><button onclick="review()">应用</button></div>
+<details><summary>逐路设置</summary><p>勾选逐路设置后，应用时只开启选中的相机。六视角合成需要全部五路。</p>
+<label><input id="perCamera" type="checkbox">使用逐路设置</label>
+<div id="reviewOptions"></div></details><p id="render">观察相机默认关闭</p></article>
+<article id="teach" hidden><h2>示教录制</h2><div class="row"><button class="primary" data-act="record">复位并录制</button><button data-act="end">结束本轮</button><button data-act="save">保存</button><button data-act="discard">放弃本轮</button><button data-act="reset">复位练习</button></div>
+<p id="recordState"></p><div class="row" id="armState"></div><div id="joints"></div><p id="controlsHint"></p></article>
+<article id="policy" hidden><h2>OpenPI 服务</h2><div class="form"><label>本地模型<select id="model"></select></label><label>推理地址<input id="endpoint" value="ws://127.0.0.1:8000"></label></div>
+<details><summary>模型原始配置</summary><pre id="modelInfo"></pre></details><div class="row"><button id="loadModel" onclick="loadLocal()">加载本地模型</button><button onclick="checkService()">检查服务</button><button id="unloadModel" onclick="unloadLocal()">卸载本地模型</button></div>
+<p id="modelState" role="status">本地推理请先加载模型，远程推理请填写服务地址并检查连接。</p>
+<p id="taskScope" role="status">当前仿真场景为方块搬运，切换模型或指令不会更换场景。</p>
+<label>网页推理指令<textarea id="prompt" placeholder="输入本次推理指令"></textarea></label>
+<small>自动保存到当前浏览器。切换模型保留网页指令，临时使用模型原始指令不会覆盖已保存的内容。</small>
+<div class="row"><button id="useScenePrompt">恢复方块场景指令</button><button id="useModelPrompt">临时使用模型指令</button></div>
+<div class="row"><label><input type="checkbox" id="rtc"> 异步 RTC</label><label>同步执行步数 <input type="number" id="steps" value="10"></label><label>RTC 窗口 <input type="number" id="horizon" value="25"></label></div></article>
+<article id="ppo" hidden><h2>PPO 参数</h2><label>Checkpoint<select id="checkpoint"></select></label>
+<div class="form"><label>并行环境<input id="envs" value="12" type="number"></label><label>迭代次数<input id="iterations" type="number" value="100"></label><label>学习率<input id="lr" type="number" placeholder="沿用配置"></label><label>观察环境编号（-1 关闭）<input id="observe" type="number" value="-1"></label></div>
+<div class="row"><label><input id="compact" type="checkbox" checked>精简观测</label><label><input id="warmstart" type="checkbox">示范热启动</label><label><input id="pregrasp" type="checkbox">预抓取</label><label><input id="fixed_lr" type="checkbox">固定学习率</label></div>
+<canvas id="curve" width="720" height="190"></canvas><p id="loss"></p><canvas id="scene" width="720" height="240" hidden></canvas></article>
+</div>
+<article id="setup"><h2>任务设置</h2>
+<label>运行模式<select id="mode"><option value="gamepad">手柄示教</option><option value="keyboard">键盘示教</option><option value="script">自动脚本</option><option value="replay">轨迹回放</option><option value="policy">OpenPI 推理</option><option value="train">PPO 训练</option><option value="evaluate">PPO 评测</option></select></label>
+<label>物理设备<select id="device"><option value="cpu">CPU（cpu）</option><option value="cuda:0">GPU（cuda:0）</option></select></label>
+<small>两种模式都用 GPU 渲染 RTX 相机。单场景示教建议先用 CPU 物理，多环境训练可选 GPU。切换后需重新启动任务。</small>
+<label>任务布局<select id="layout"><option value="auto">按任务或录制配置</option><option value="center-left">桌面偏左（示教布局）</option><option value="original">原始布局</option></select></label>
+<label>相机配置<select id="optical"></select></label>
+<label id="replayRow" hidden>回放文件<select id="replay"></select></label>
+<div class="form"><label>随机种子<input type="number" id="seed" value="1000"></label><label>轮数<input type="number" id="episodes" value="1"></label></div>
+<div id="policySettings" hidden>
+<label>每轮推理时长上限（仿真秒）<input type="number" id="policySeconds" min="1" step="1" required value="60"></label>
+<small>默认 60 秒。完全落入并稳定后提前结束本轮。</small>
+<div class="placement" id="placementLive" hidden>
+<strong id="placementProgress"></strong>
+<div>中心落入 <b id="centerRate">—</b></div>
+<div>完全落入 <b id="fullRate">—</b></div>
+<button id="showPlacementReport" hidden>查看逐轮结果</button>
+</div>
+<details><summary>如何判定放置成功</summary><p>方块需先被提起，落桌后双臂撤离并稳定 0.5 秒。中心落入只检查中心点，完全落入要求所有边角都在绿色区域内。每轮每项最多计一次，完全落入也计入中心落入。</p></details>
+</div>
+<div class="row"><label><input type="checkbox" id="gui">原生窗口</label><label><input id="randomized" type="checkbox">随机化</label><label><input id="videos" type="checkbox">导出 MP4</label></div>
+<button class="primary launch" onclick="start()">启动任务</button>
+<div class="row"><button data-act="pause">暂停</button><button data-act="resume">继续</button><button class="danger" data-act="stop">停止</button></div>
+<p id="tips"></p></article></div>
+<section id="files" hidden><article><h2>示教与回放</h2><select id="episode"></select>
+<label>OpenPI 加载验证模型<select id="exportModel"></select></label>
+<div class="row"><button onclick="page('run');$('mode').value='replay';mode();$('replay').value=val('episode')">设为回放任务</button><button onclick="checkTeaching()">检查示教与限位</button><button onclick="dataJob('export')">导出 LeRobot 并验证</button><button onclick="dataJob('video')">生成视频</button><a id="download">下载 HDF5</a></div><pre id="teachingStats" hidden aria-live="polite"></pre></article>
+<div class="pair"><article><h2>录像</h2><select id="movies"></select><video id="movie" controls></video></article><article><h2>运行报告</h2><select id="reports"></select><div class="placement" id="placementReport" hidden></div><pre id="report"></pre></article></div></section>
+<section id="cal" hidden><article><h2>相机对齐 <small>离线对比</small></h2><div class="form"><label>真机图像<input type="file" id="actual" accept="image/*"></label><label>仿真图像<input type="file" id="simulated" accept="image/*"></label><label>或从示教中取帧<select id="caldata"></select></label><label>相机<select id="cam"></select></label><label>帧号<input type="number" value="0" id="idx"></label><label>叠加透明度<input id="opacity" type="range" min="0" max="100" value="50"></label></div>
+<button onclick="frame()">读取仿真帧</button><div id="compare"><figure><img id="a">真机</figure><figure><img id="b">仿真</figure><figure><canvas id="overlay"></canvas>叠加</figure></div>
+<label>标定结果<select id="calfile"></select></label><pre id="optInfo"></pre><button onclick="$('optical').value=val('calfile');page('run')">用于下次任务</button></article></section>
+<article class="logs"><div class="top"><h2>进程日志</h2><select id="log"><option value="sim">仿真</option><option value="pads">手柄</option><option value="rf">G7 Pro</option><option value="jpeg">预览</option><option value="data">数据导出</option><option value="model">模型</option></select></div><pre id="output">等待任务</pre></article>
+<div id="toast" hidden></div></main>
+<script src="/web/camera_sync_ui.js"></script><script src="/web/app.js"></script></html>

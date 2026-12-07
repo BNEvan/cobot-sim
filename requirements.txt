@@ -1,0 +1,6 @@
+# Linux / Python 3.12. Install after Isaac Sim 6.2 and Isaac Lab 3.0.
+# The simulator provides NumPy, SciPy, PyYAML, OpenCV, FastAPI and Uvicorn.
+h5py==3.16.0
+pillow==12.3.0
+evdev==2.0.0
+websockets==14.2

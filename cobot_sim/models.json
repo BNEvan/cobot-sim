@@ -1,0 +1,10 @@
+{
+  "step_2000": {
+    "task": "in_the_pot",
+    "task_label": "开盖、放入物体、盖好锅盖",
+    "config": "pi05_wja_cobot_in_the_pot",
+    "checkpoint": "checkpoints/step_2000",
+    "stats": "assets/wja/cobot_in_the_pot_40episodes/norm_stats.json",
+    "prompt": "Open the pot lid, put the object into the pot, then close the lid."
+  }
+}
