@@ -13,6 +13,7 @@ from cobot_sim.pads import Mahony, Pad, bound
 from cobot_sim.policy import CAMERAS
 from cobot_sim.preview import Frames, get
 from cobot_sim.recording import replay_frames
+from cobot_sim.robot_files import default_urdf
 from cobot_sim.session import Capture
 from tools.check_teaching import check
 
@@ -128,9 +129,8 @@ class Teaching(unittest.TestCase):
                 np.testing.assert_array_equal(q, f["action"][:])
                 self.assertGreater(np.diff(f["rollout/teleop/real_timestamp"][:]).max(), 10)
 
-    @unittest.skipUnless(Path("build/cobot.urdf").exists(), "requires generated URDF")
     def test_dual(self):
-        ik = DualIK("build/cobot.urdf")
+        ik = DualIK(default_urdf())
         q = np.concatenate([np.r_[arm.ready, 0.08] for arm in ik.arms])
         pad = dict(
             enabled=False,
@@ -168,10 +168,9 @@ class Teaching(unittest.TestCase):
         self.assertTrue((raised[:, 2] > poses[:, 2]).all())
         self.assertEqual(ik.limits, [0, 0])
 
-    @unittest.skipUnless(Path("build/cobot.urdf").exists(), "requires generated URDF")
     def test_limits_distinguish_wrist_workspace_and_clearance(self):
         from scipy.spatial.transform import Rotation
-        arm = DualIK("build/cobot.urdf").arms[0]
+        arm = DualIK(default_urdf()).arms[0]
         point, ori, _ = arm.fk(arm.ready)
         other = np.array([.5, -.22, .87])
         tilted = Rotation.from_euler("x", 55, degrees=True) * ori

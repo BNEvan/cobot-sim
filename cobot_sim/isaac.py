@@ -110,7 +110,7 @@ def import_robot(args):
     cameras = author_cameras(stage, optical=args.optical)
     output = args.output.resolve() / "cobot.usd"
     temporary = output.with_name(".cobot.candidate.usd")
-    if not stage.Flatten().Export(str(temporary)):
+    if not stage.Flatten(addSourceFileComment=False).Export(str(temporary)):
         raise RuntimeError(f"Failed to write {temporary}")
     _, _, unresolved = UsdUtils.ComputeAllDependencies(str(temporary))
     if unresolved:

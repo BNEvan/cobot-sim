@@ -91,7 +91,7 @@ def main():
             raise RuntimeError("IPC is not isolated")
         cmd = [sys.executable, "-m", "cobot_sim.rollout", "teleop", "--input", "gamepad",
                "--no-gui", "--device", args.device, "--channel", "bench", "--output", str(out),
-               "--usd", "build/usd/cobot.usd", *workbench_args()]
+               *workbench_args()]
         if args.optical:
             cmd.extend(["--optical", str(args.optical)])
         with (out / "sim.log").open("w") as log:

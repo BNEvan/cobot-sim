@@ -8,6 +8,7 @@ import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
+from cobot_sim.robot_files import default_urdf
 from cobot_sim.calibration import (
     ET,
     MOUNTS,
@@ -81,8 +82,7 @@ class Calibration(unittest.TestCase):
         self.assertEqual(len(obj), 24)
         self.assertAlmostEqual(o[2, 3], 0.6, delta=0.005)
 
-    @unittest.skipUnless(Path("build/cobot.urdf").exists(), "requires URDF")
     def test_mounts(self):
-        root = ET.parse("build/cobot.urdf").getroot()
+        root = ET.parse(default_urdf()).getroot()
         for mount in MOUNTS.values():
             self.assertTrue(np.isfinite(mount_pose(root, mount, np.zeros(14))).all())

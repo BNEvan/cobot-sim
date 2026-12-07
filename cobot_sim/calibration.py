@@ -11,6 +11,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation as R
 
 from .assets import joint_pose, vector
+from .robot_files import default_urdf
 from .policy import CAMERAS
 
 MOUNTS = dict(zip(CAMERAS, ("mid_camera_link", "fl_camera_link", "fr_camera_link")))
@@ -260,7 +261,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--urdf", type=Path, default=Path("build/cobot.urdf"))
+    parser.add_argument("--urdf", type=Path, default=default_urdf())
     parser.add_argument("--extract", type=Path)
     parser.add_argument("--every", type=int, default=30)
     parser.add_argument("--resize-intrinsics", action="store_true",

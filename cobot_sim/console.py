@@ -26,6 +26,7 @@ from .policy import CAMERAS, CUBE_PROMPT, Policy, policy_context
 from .preview import gpu
 from .placement import POLICY_SECONDS
 from .workbench import workbench_args
+from .robot_files import default_usd
 
 RUNS = Path("runs")
 WEB = Path(__file__).with_name("web")
@@ -331,7 +332,7 @@ class Start(BaseModel):
         if not ppo:
             cmd.append("teleop" if self.mode in ("gamepad", "keyboard") else self.mode)
         cmd.extend(
-            ["--usd", "build/usd/cobot.usd", "--output", out, "--device", self.device, "--channel", ident]
+            ["--usd", default_usd(), "--output", out, "--device", self.device, "--channel", ident]
         )
         if self.seed is not None:
             cmd.extend(["--seed", self.seed])

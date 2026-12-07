@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 import subprocess
 
+from .robot_files import default_usd
+
 import numpy as np
 
 from .control import JOINT_NAMES, physical_targets, robot_state
@@ -62,7 +64,7 @@ def scan(env):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--usd", type=Path, required=True)
+    p.add_argument("--usd", type=Path, default=default_usd())
     p.add_argument("--device", default="cpu")
     p.add_argument("--report", type=Path, default=Path("runs/asset/joint-scan.json"))
     args = p.parse_args()

@@ -15,6 +15,7 @@ from .placement import POLICY_SECONDS, placement_summary
 from .policy import CUBE_PROMPT, Policy, observation, policy_context
 from .recording import Episode, replay_frames
 from .workbench import CUBE_LAYOUTS
+from .robot_files import default_urdf, default_usd
 
 
 def scene_profile(mode, layout=None, recorded=None, *, gamepad=False, manual_replay=False):
@@ -279,8 +280,8 @@ def run_episode(env, args, seed, sensors, ctx, client=None, ros=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=("script", "teleop", "policy", "replay"))
-    p.add_argument("--usd", type=Path, required=True)
-    p.add_argument("--urdf", type=Path, default=Path("build/cobot.urdf"))
+    p.add_argument("--usd", type=Path, default=default_usd())
+    p.add_argument("--urdf", type=Path)
     p.add_argument("--output", type=Path, default=Path("runs/rollouts"))
     p.add_argument("--device", default="cpu", help="Physics device; the RTX render path still uses the GPU")
     p.add_argument("--endpoint")
@@ -312,6 +313,7 @@ def main():
     p.add_argument("--prompt")
     p.add_argument("--model-id",default="external")
     args = p.parse_args()
+    args.urdf = args.urdf or default_urdf(args.usd)
     if args.policy_seconds < 1:
         p.error("--policy-seconds must be a positive integer")
     gamepad = args.mode=="teleop" and args.input=="gamepad"

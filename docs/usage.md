@@ -1,6 +1,6 @@
 # Cobot Sim 使用指南
 
-先按 [README](../README.md) 完成环境安装和机器人构建。以下命令在仓库根目录运行，沿用已导出的 `ISAAC_PY`。
+先按 [README](../README.md) 完成环境安装和检查。以下命令在仓库根目录运行，沿用已导出的 `ISAAC_PY`。
 
 ## 本机仿真控制台与手柄示教
 
@@ -20,7 +20,7 @@
 
 ### 手动检查与启动
 
-服务仅监听本机。启动仿真前请确认 `nvidia-smi -L` 正常，且已按 README 生成机器人 USD。需要单独检测手柄或调试控制台时，可在项目根目录运行以下命令。
+服务仅监听本机。启动仿真前请确认 `nvidia-smi -L` 正常，且已按 README 检查模型。需要单独检测手柄或调试控制台时，可在项目根目录运行以下命令。
 
 ```bash
 "$ISAAC_PY" -m cobot_sim.devices --seconds 3
@@ -156,26 +156,25 @@ SAMPLE=build/migration/task2-supplement/sample_task2/episode_000002.first32.hdf5
 
 ## 机器人资产检查
 
-构建器基于固定版本的厂家模型生成派生网格，去掉原装立柱和屏幕。可以用 `--body-mesh` 传入已经检查的替代网格。导入时会检查关节树根、活动关节和资产引用。使用 `"$ISAAC_PY" -m cobot_sim.scan --usd build/usd/cobot.usd` 检查驱动和夹爪。迁移包中的后臂姿态和中臂相机姿态是初始值，标定前仍需按实物复核。
+构建器基于固定版本的厂家模型生成派生网格，去掉原装立柱和屏幕。可以用 `--body-mesh` 传入已经检查的替代网格。导入时会检查关节树根、活动关节和资产引用。使用 `"$ISAAC_PY" -m cobot_sim.scan` 检查驱动和夹爪。迁移包中的后臂姿态和中臂相机姿态是初始值，标定前仍需按实物复核。
 
 ## 方块任务与 PPO
 
 以下示例使用基础桌面和快速部署生成的录制。最后一条策略命令需要先配置 OpenPI 客户端并启动模型服务。键盘示教需要图形桌面。
 
 ```bash
-ASSET=build/usd/cobot.usd
-"$ISAAC_PY" -m cobot_sim.rollout script --usd "$ASSET" --episodes 10
-"$ISAAC_PY" -m cobot_sim.rollout teleop --usd "$ASSET" --output runs/teleop
-"$ISAAC_PY" -m cobot_sim.rollout replay --usd "$ASSET" \
+"$ISAAC_PY" -m cobot_sim.rollout script --episodes 10
+"$ISAAC_PY" -m cobot_sim.rollout teleop --output runs/teleop
+"$ISAAC_PY" -m cobot_sim.rollout replay \
   --replay runs/smoke/episode_1000.hdf5 --output runs/replay
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --output runs/ppo/fixed
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --evaluate --seed 1000 \
+"$ISAAC_PY" -m cobot_sim.ppo --output runs/ppo/fixed
+"$ISAAC_PY" -m cobot_sim.ppo --evaluate --seed 1000 \
   --checkpoint runs/ppo/fixed/model_final.pt --output runs/ppo/holdout-fixed
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --randomized --checkpoint runs/ppo/fixed/model_final.pt \
+"$ISAAC_PY" -m cobot_sim.ppo --randomized --checkpoint runs/ppo/fixed/model_final.pt \
   --output runs/ppo/randomized
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --randomized --evaluate --seed 1000 \
+"$ISAAC_PY" -m cobot_sim.ppo --randomized --evaluate --seed 1000 \
   --checkpoint runs/ppo/randomized/model_final.pt --output runs/ppo/holdout
-"$ISAAC_PY" -m cobot_sim.rollout policy --usd "$ASSET" --endpoint ws://127.0.0.1:8000 \
+"$ISAAC_PY" -m cobot_sim.rollout policy --endpoint ws://127.0.0.1:8000 \
   --model-id step_2000 --episodes 20 --seed 1000 --videos --output runs/pi05/sync10
 ```
 
@@ -188,12 +187,12 @@ Add `--review-views --videos` to save fixed overhead, wide overview, left and ri
 To reproduce the state-based PPO curriculum, train the fixed layout and pass its saved checkpoint into the randomized layout. `--warmstart` collects successful DiffIK demonstrations and uses recovery states from policy rollouts to initialize the actor. Evaluation executes the learned actor. Use the same observation profile when resuming or evaluating these checkpoints.
 
 ```bash
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --device cpu --compact-observations \
+"$ISAAC_PY" -m cobot_sim.ppo --device cpu --compact-observations \
   --warmstart --seed 9 --num-envs 12 --iterations 22 --output runs/ppo/recovery-fixed
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --device cpu --compact-observations \
+"$ISAAC_PY" -m cobot_sim.ppo --device cpu --compact-observations \
   --randomized --seed 11 --num-envs 16 --iterations 15 --fixed-learning-rate --learning-rate 0.00001 \
   --checkpoint runs/ppo/recovery-fixed/model_final.pt --output runs/ppo/recovery-random-conservative
-"$ISAAC_PY" -m cobot_sim.ppo --usd "$ASSET" --device cuda:0 --compact-observations \
+"$ISAAC_PY" -m cobot_sim.ppo --device cuda:0 --compact-observations \
   --randomized --evaluate --seed 1000 --checkpoint runs/ppo/recovery-random-conservative/model_final.pt \
   --output runs/ppo/recovery-random-gpu
 ```

@@ -34,7 +34,7 @@ def main():
         assert ipc.ROOT == Path(ipc_dir)
         cmd = [sys.executable, "-m", "cobot_sim.rollout", "teleop", "--input", "gamepad",
                "--no-gui", "--device", args.device, "--channel", "bench", "--output", str(out),
-               "--usd", "build/usd/cobot.usd", *workbench_args()]
+               *workbench_args()]
         with (out / "sim.log").open("w") as log:
             sim = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
             encoder = subprocess.Popen([sys.executable, "-m", "cobot_sim.preview"], stdout=log,

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from .robot_files import default_usd
+
 
 def runner_config(seed, device, max_iterations, initial_std, warmstart=False):
     from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
@@ -89,7 +91,7 @@ def ppo_actions():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--usd", type=Path, required=True)
+    parser.add_argument("--usd", type=Path, default=default_usd())
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--num-envs", type=int, default=64)
     parser.add_argument("--iterations", type=int, default=500)

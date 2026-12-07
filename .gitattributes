@@ -1,0 +1,7 @@
+# Preserve manufacturer mesh bytes and avoid enormous line-based CAD diffs.
+*.dae binary
+*.STL binary
+*.usd binary
+assets/robot/*.urdf text eol=lf
+assets/robot/*.json text eol=lf
+*.sh text eol=lf

@@ -1,0 +1,79 @@
+{
+  "upstream_pin": "f799ae0192c0c2bbd502ec4d9bbec8c2633acd1a",
+  "baseline": {
+    "links": 52,
+    "active_joints": 36,
+    "meshes": 99
+  },
+  "result": {
+    "links": 61,
+    "active_joints": 16,
+    "meshes": 83
+  },
+  "active_joints": [
+    "fl_joint1",
+    "fl_joint2",
+    "fl_joint3",
+    "fl_joint4",
+    "fl_joint5",
+    "fl_joint6",
+    "fl_joint7",
+    "fl_joint8",
+    "fr_joint1",
+    "fr_joint2",
+    "fr_joint3",
+    "fr_joint4",
+    "fr_joint5",
+    "fr_joint6",
+    "fr_joint7",
+    "fr_joint8"
+  ],
+  "pose_source": "nominal",
+  "mid_touch_delta_m": null,
+  "mid_origin_m": [
+    0.18874999999999997,
+    0.0,
+    1.095
+  ],
+  "riser_m": 0.32,
+  "fixed_mid_q6": [
+    0.0,
+    0.6,
+    -1.0,
+    0.0,
+    1.5707963267948966,
+    0.0
+  ],
+  "rear_pose": {
+    "rear_left": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.3,
+      0.0,
+      0.0
+    ],
+    "rear_right": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.3,
+      0.0,
+      0.0
+    ]
+  },
+  "body_mesh_override": null,
+  "body_visual": "derived/body_without_stock_tower.dae",
+  "removed_stock_tower_nodes": [
+    "body_019",
+    "body_033",
+    "body_035",
+    "body_037",
+    "body_043",
+    "body_053",
+    "body_055",
+    "body_056"
+  ]
+}

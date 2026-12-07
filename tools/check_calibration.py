@@ -11,6 +11,7 @@ from scipy.spatial.transform import Rotation
 
 from cobot_sim.calibration import calibrate, corners, pose
 from cobot_sim.cameras import author_cameras
+from cobot_sim.robot_files import default_urdf, default_usd
 
 
 def raster(grid):
@@ -51,7 +52,7 @@ def main():
     image, center, scale = raster(config["board"])
     reference = pose(np.diag([1., -1., -1.]), [.48, .05, .803])
     config["base_from_board"] = reference.tolist()
-    stage = Usd.Stage.Open("build/usd/cobot.usd")
+    stage = Usd.Stage.Open(str(default_usd()))
     stage.SetEditTarget(stage.GetSessionLayer())
     paths = author_cameras(stage)
     truth = {key: optical(stage, path) for key, path in paths.items()}
@@ -80,7 +81,7 @@ def main():
             cam["frames"].append(row)
     manifest = out / "samples.json"
     manifest.write_text(json.dumps(config, indent=2))
-    report = calibrate(manifest, Path("build/cobot.urdf"), out)
+    report = calibrate(manifest, default_urdf(), out)
     solved = json.loads((out / "optical.json").read_text())
     paths = author_cameras(stage, optical=out / "optical.json")
     for name, path in paths.items():
