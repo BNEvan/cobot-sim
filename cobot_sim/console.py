@@ -19,13 +19,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import gamesir, ipc
+from . import gamesir, ipc, library
 from .cameras import REVIEW_CAMERAS
 from .launch import default_model, registry
-from .policy import CAMERAS, CUBE_PROMPT, Policy, policy_context
+from .policy import CAMERAS, CUBE_PROMPT, Policy, policy_context, scene_prompt
 from .preview import gpu
 from .placement import POLICY_SECONDS
-from .workbench import workbench_args
+from .workbench import LAYOUTS, workbench_args
 from .robot_files import default_usd
 
 RUNS = Path("runs")
@@ -155,24 +155,17 @@ def index():
 
 @app.get("/api/files")
 def files():
-    items = {"episodes": [], "checkpoints": [], "videos": [], "optical": [], "images": [], "reports": []}
-    for p in RUNS.rglob("*"):
-        if not p.is_file() or p.name.startswith(".") or p.is_symlink():
-            continue
-        group = {
-            ".hdf5": "episodes",
-            ".mp4": "videos",
-            ".pt": "checkpoints",
-            ".jpg": "images",
-            ".png": "images",
-        }.get(p.suffix)
-        if p.name == "optical.json":
-            group = "optical"
-        if p.name in ("summary.json", "evaluation.json", "validation.json") or p.name.endswith("-validation.json"):
-            group = "reports"
-        if group:
-            items[group].append(str(p))
-    return dict(**{k: sorted(v) for k, v in items.items()}, models=registry())
+    return dict(**library.catalog(RUNS), models=registry())
+
+
+@app.get("/api/recordings")
+def recordings(folder: str):
+    try:
+        return library.recordings(RUNS, folder)
+    except FileNotFoundError:
+        raise HTTPException(404, "目录已移动或删除，请刷新资源")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.get("/api/file")
@@ -302,14 +295,13 @@ class Start(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["gamepad", "keyboard", "script", "replay", "policy", "train", "evaluate"]
     device: Literal["cpu", "cuda:0"] = "cpu"
-    layout: Literal["auto", "original", "center-left"] = "auto"
+    layout: Literal["auto", *LAYOUTS] = "auto"
     seed: int | None = Field(None, ge=0, le=2147483647)
     episodes: int = Field(1, ge=1, le=10000)
     gui: bool = False
     randomized: bool = False
     videos: bool = False
     replay: str = ""
-    optical: str = ""
     endpoint: str = LOCAL_POLICY
     prompt: str = ""
     rtc: bool = False
@@ -367,8 +359,6 @@ class Start(BaseModel):
                 cmd.extend(["--layout", self.layout])
             if self.videos:
                 cmd.append("--videos")
-            if self.optical:
-                cmd.extend(["--optical", path_in_runs(self.optical, {".json"})])
             if self.mode == "replay":
                 cmd.extend(["--replay", path_in_runs(self.replay, {".hdf5"})])
             if self.mode == "policy":
@@ -377,13 +367,13 @@ class Start(BaseModel):
                 local = (
                     model_id if running("model") and self.endpoint == LOCAL_POLICY else "external"
                 )
-                cmd.extend(["--prompt", policy_context(local, self.prompt)["prompt"]])
+                cmd.extend(["--prompt", policy_context(local, self.prompt, layout=self.layout)["prompt"]])
                 cmd.extend(["--endpoint", self.endpoint, "--model-id", local, "--execute-steps", self.steps])
                 cmd.extend(["--policy-seconds", self.policy_seconds])
                 if self.rtc:
                     cmd.extend(["--rtc", "--rtc-horizon", self.horizon])
             elif self.mode != "replay":
-                cmd.extend(["--prompt", self.prompt.strip() or CUBE_PROMPT])
+                cmd.extend(["--prompt", self.prompt.strip() or scene_prompt(self.layout)])
         return list(map(str, cmd))
 
 
@@ -496,10 +486,15 @@ async def action(a: Action):
         if a.op == "export" and a.model not in registry():
             raise HTTPException(400, "模型未登记")
         uid = str(time.time_ns())
+        if a.op == "video":
+            try:
+                destination = library.video_output(RUNS, path, uid)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc))
         cmd = (
             [MODEL_PY, "-m", "cobot_sim.export", path, "--repo-id", "local/cobot_" + uid, "--model", a.model]
             if a.op == "export"
-            else [PY, "-m", "cobot_sim.video", path, path.parent / ("video_" + uid)]
+            else [PY, "-m", "cobot_sim.video", path, destination]
         )
         spawn("data", cmd, folder)
     else:

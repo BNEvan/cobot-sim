@@ -1,6 +1,7 @@
 """Export aligned HDF5 episodes with the migrated LeRobot/ OpenPI loader."""
 import argparse
 from dataclasses import replace
+from itertools import chain
 import json
 from pathlib import Path
 import os
@@ -42,7 +43,7 @@ def dataset_description(paths, specified_fps):
     return fps, shape
 
 
-def run(args):
+def run(args, *, additional_inputs=()):
     cache_root = args.root.resolve()
     os.environ["HF_LEROBOT_HOME"] = str(cache_root)
     os.environ.setdefault("HF_HOME", str(cache_root / ".hf"))
@@ -72,7 +73,13 @@ def run(args):
                                          robot_type="cobot_piper", features=features, use_videos=False,
                                          image_writer_threads=4)
         try:
-            for path in args.inputs:
+            def validated_inputs():
+                for path in additional_inputs:
+                    if dataset_description([path], fps) != (fps, shape):
+                        raise ValueError(f"{path}: inconsistent image dimensions")
+                    yield path
+
+            for path in chain(args.inputs, validated_inputs()):
                 with h5py.File(path) as f:
                     prompt = episode_prompt(f, model["prompt"])
                     images = {f"observation.images.{n}": f[f"observations/images/{n}"] for n in CAMERAS}
@@ -87,6 +94,9 @@ def run(args):
                         if (i + 1) % 120 == 0 or i + 1 == len(actions):
                             print(f"{path.name}: {i + 1}/{len(actions)}", flush=True)
                     dataset.save_episode()
+                    # LeRobot 2.1 retains the embedded PNGs in an in-memory
+                    # dataset even after writing each episode to parquet.
+                    dataset.hf_dataset = dataset.create_hf_dataset()
         finally:
             dataset.stop_image_writer()
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -98,8 +108,8 @@ def run(args):
     print(json.dumps(summary))
 
 
-def check_openpi_loader(repo_id, config_name):
-    from openpi.training import config, data_loader
+def openpi_probe_config(repo_id, config_name):
+    from openpi.training import config
 
     original = config.get_config(config_name)
     factory = original.data
@@ -108,10 +118,16 @@ def check_openpi_loader(repo_id, config_name):
     repack = replace(repack, structure={**repack.structure, "prompt": "prompt"})
     data = replace(factory, repo_id=repo_id, base_config=base,
                    repack_transforms=replace(factory.repack_transforms, inputs=[repack, *remaining]))
-    probe_cfg = replace(original, data=data, batch_size=1, num_workers=0)
+    return replace(original, data=data, batch_size=1, num_workers=0)
+
+
+def check_openpi_loader(repo_id, config_name):
+    from openpi.training import data_loader
+
+    probe_cfg = openpi_probe_config(repo_id, config_name)
     loader = data_loader.create_data_loader(probe_cfg, skip_norm_stats=True, shuffle=False, num_batches=1)
     _, actions = next(iter(loader))
-    expected = (1, original.model.action_horizon, original.model.action_dim)
+    expected = (1, probe_cfg.model.action_horizon, probe_cfg.model.action_dim)
     if tuple(actions.shape) != expected:
         raise ValueError(f"OpenPI action batch has shape {actions.shape}, expected {expected}")
     if not np.isfinite(np.asarray(actions)).all():

@@ -7,6 +7,7 @@ import numpy as np
 from .policy import CAMERAS
 
 TOP_DOWN_CAMERA = "cam_topdown"
+HIGH_TILT_XYZ_DEG = (-30., 0., 0.)
 REVIEW_POSES = {
     "cam_overview": ((2.18, -1.52, 1.85), (.40, 0., .80), 58.),
     "cam_front_left": ((1.45, 1.08, 1.58), (.58, .04, .83), 56.),
@@ -16,56 +17,45 @@ REVIEW_POSES = {
 REVIEW_CAMERAS = (TOP_DOWN_CAMERA, *REVIEW_POSES)
 
 
-def author_cameras(stage, width=640, height=480, optical=None):
-    from pxr import Gf, Usd, UsdGeom
-    from .workbench import TABLE_CENTER_M
+def default_optical_pose(name):
+    """Approximate camera_link_from_optical for the stock DaBai mounts, in metres."""
+    from scipy.spatial.transform import Rotation
+
+    # The housing front is ~21 mm along mount Z. The mount origin is
+    # 12 mm off the gripper centreline. Keep image right/down along -X/-Y.
+    pose = np.diag([-1., -1., 1., 1.])
+    pose[:3, 3] = (-.012, 0., .022)
+    if name == "cam_high":
+        # Keep the downward view without adding sideways tilt at the mount.
+        tilt = Rotation.from_euler("xyz", HIGH_TILT_XYZ_DEG, degrees=True)
+        pose[:3, :3] = tilt.as_matrix() @ pose[:3, :3]
+    return pose
+
+
+def author_cameras(stage, width=640, height=480):
+    from pxr import Gf, UsdGeom
 
     mounts = {"cam_high": "mid_camera_link", "cam_left_wrist": "fl_camera_link",
               "cam_right_wrist": "fr_camera_link"}
     from .assets import migration_file
     archive = Path("real2sim_trans/task2-sources.tar.gz")
     real = json.loads(migration_file(archive, "docs/live-camera-info.json"))["cameras"] if archive.is_file() else None
-    entries = json.loads(optical.read_text()) if optical else {}
     defaults = dict(zip(CAMERAS, ("f", "l", "r"), strict=True))
-    transforms = UsdGeom.XformCache(Usd.TimeCode.Default())
     paths = {}
     for name, mount in mounts.items():
         entry = {}
         if real is not None:
             recorded = real[defaults[name]]
             entry = {"K": recorded["K"], "resolution": [recorded["width"], recorded["height"]], "D": recorded["D"]}
-        entry.update(entries.get(name, {}))
-        expected = entry.get("mount", mount)
-        candidates = [p for p in stage.Traverse() if p.GetName() == expected]
+        candidates = [p for p in stage.Traverse() if p.GetName() == mount]
         if len(candidates) != 1:
-            raise ValueError(f"Expected one USD mount named {expected} for {name}, found {len(candidates)}")
+            raise ValueError(f"Expected one USD mount named {mount} for {name}, found {len(candidates)}")
         path = candidates[0].GetPath().AppendChild(name)
         cam = UsdGeom.Camera.Define(stage, path)
         cam.ClearXformOpOrder()
-        if "parent_from_optical" in entry:
-            transform = np.array(entry["parent_from_optical"], dtype=float)
-            if transform.shape != (4, 4) or not np.isfinite(transform).all():
-                raise ValueError(f"Invalid parent_from_optical for {name}")
-            # Optical axes are right/down/forward; USD's camera axes are right/up/back.
-            transform = transform @ np.diag([1., -1., -1., 1.])
-            cam.MakeMatrixXform().Set(Gf.Matrix4d(*transform.T.reshape(-1)))
-        elif name == "cam_high":
-            mount_world = transforms.GetLocalToWorldTransform(candidates[0])
-            eye = mount_world.ExtractTranslation()
-            target = Gf.Vec3d(*TABLE_CENTER_M)
-            eye += (target - eye).GetNormalized() * .08
-            camera_world = Gf.Matrix4d().SetLookAt(eye, target, Gf.Vec3d(0, 0, 1)).GetInverse()
-            cam.MakeMatrixXform().Set(camera_world * mount_world.GetInverse())
-        else:
-            side = "fl" if name == "cam_left_wrist" else "fr"
-            tool = next(p for p in stage.Traverse() if p.GetName() == f"{side}_link6")
-            mount_in_tool = (transforms.GetLocalToWorldTransform(candidates[0])
-                             * transforms.GetLocalToWorldTransform(tool).GetInverse())
-            # Aim along the gripper. The wrist samples show the jaws entering
-            # from the bottom of the image in the camera's native orientation.
-            camera_in_tool = Gf.Matrix4d().SetLookAt(Gf.Vec3d(.012, .104, .045), Gf.Vec3d(0, 0, .154),
-                                                    Gf.Vec3d(0, 0, 1)).GetInverse()
-            cam.MakeMatrixXform().Set(camera_in_tool * mount_in_tool.GetInverse())
+        # Optical axes are right/down/forward; USD's camera axes are right/up/back.
+        transform = default_optical_pose(name) @ np.diag([1., -1., -1., 1.])
+        cam.MakeMatrixXform().Set(Gf.Matrix4d(*transform.T.reshape(-1)))
         # Aperture uses a fitted square-pixel pinhole. Shift the optical center using the USD aperture offset.
         K = np.array(entry.get("K", [1243, 0, 816, 0, 1243, 612, 0, 0, 1])).reshape(3, 3)
         source_width, source_height = entry.get("resolution", [1632, 1224])

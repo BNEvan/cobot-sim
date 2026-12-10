@@ -2,11 +2,36 @@
 import argparse
 import os
 from pathlib import Path
+from typing import NamedTuple
 
 TABLE_CENTER_M = (.8, 0., .7569)
 TABLE_SIZE_M = (.781, .971)
 WORKBENCH = Path("build/workbench.usda")
-CUBE_LAYOUTS = {
+PROPS = Path(__file__).resolve().parents[1] / "assets" / "tabletop"
+DUCK_LAYOUT = "duck-cup"
+POTATO_LAYOUT = "potato-plate"
+POTATO_HALF_HEIGHT = .025
+PLATE_FLOOR = .003
+PLATE_INNER_RADIUS = .077
+CUP_HEIGHT = .110
+
+
+class PropPair(NamedTuple):
+    item: str
+    container: str
+    half_height: float
+    floor: float
+    inner_radius: float
+    release_gap: float
+
+
+PROP_PAIRS = {
+    POTATO_LAYOUT: PropPair("Potato", "Plate", POTATO_HALF_HEIGHT, PLATE_FLOOR, PLATE_INNER_RADIUS, .070),
+    DUCK_LAYOUT: PropPair("Duck", "Cup", .0225, .0036, .04325, .064),
+}
+LAYOUTS = {
+    DUCK_LAYOUT: ((.59, .162), (.553, -.082)),
+    POTATO_LAYOUT: ((.585, .18), (.55, -.008)),
     "original": ((.49, .20), (.49, .40)),
     "center-left": ((.63, .26), (.61, .15)),
 }

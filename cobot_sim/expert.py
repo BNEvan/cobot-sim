@@ -1,4 +1,4 @@
-"""Plan bounded joint-space waypoints for the scripted cube-transfer baseline."""
+"""Plan bounded joint-space waypoints for the scripted tabletop transfers."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -7,11 +7,13 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 from .assets import joint_pose, vector
-from .task import TCP_OFFSET
+from .duck_grip import GRASP_HEIGHT, HOLD_GAP, pad_clearance, table_edge_error
+from .task import TCP_OFFSET, TABLE_Z
+from .workbench import CUP_HEIGHT
 
 
 class CubeExpert:
-    def __init__(self, urdf: Path, start, goal, start_command, fps):
+    def __init__(self, urdf: Path, start, goal, start_command, fps, *, over_cup=False):
         root = ET.parse(urdf).getroot()
         names = ["base_joint", "body_joint", "fl_base_joint"] + [f"fl_joint{i}" for i in range(1, 7)]
         joints = [root.find(f"./joint[@name='{name}']") for name in names]
@@ -26,11 +28,17 @@ class CubeExpert:
         self.elapsed = 0
         self.fps = fps
         previous = np.asarray(start_command, dtype=np.float64).copy()
+        # A tall cup requires the wrist to tilt slightly at the upper waypoints.
+        self.over_cup = over_cup
+        clearance = CUP_HEIGHT + .047 if over_cup else .072
+        release = CUP_HEIGHT + .018 if over_cup else .008
+        grip = HOLD_GAP if over_cup else .008
+        pickup = np.r_[start[:2], TABLE_Z + GRASP_HEIGHT] if over_cup else start + [0, 0, .002]
         poses = [
-            (start + [0, 0, .072], .075), (start + [0, 0, .002], .075),
-            (start + [0, 0, .002], .008), (start + [0, 0, .072], .008),
-            (goal + [0, 0, .072], .008), (goal + [0, 0, .008], .008),
-            (goal + [0, 0, .008], .075), (goal + [0, 0, .072], .075),
+            (start + [0, 0, .072], .075), (pickup, .075),
+            (pickup, grip), (start + [0, 0, clearance], grip),
+            (goal + [0, 0, clearance], grip), (goal + [0, 0, release], grip),
+            (goal + [0, 0, release], .075), (goal + [0, 0, clearance], .075),
         ]
         for point, gap in poses:
             target = previous.copy()
@@ -55,10 +63,18 @@ class CubeExpert:
     def solve(self, point, initial):
         def residual(angles):
             xyz, orientation = self.forward(angles)
-            return np.r_[xyz - point, .13 * (orientation.inv() * self.reference).as_rotvec()]
+            error = (table_edge_error(orientation, angles[5], xyz[2] - TABLE_Z) if self.over_cup
+                     else .13 * (orientation.inv() * self.reference).as_rotvec())
+            return np.r_[xyz - point, error]
         solution = least_squares(residual, np.clip(initial, self.lower, self.upper),
                                  bounds=(self.lower, self.upper), max_nfev=75)
-        if np.linalg.norm(solution.fun) > .009:
+        if self.over_cup:
+            xyz, actual = self.forward(solution.x)
+            outside = (np.linalg.norm(solution.fun[:3]) > .003 or (actual.inv() * self.reference).magnitude() > .6
+                       or pad_clearance(actual, xyz[2] - TABLE_Z) < .001)
+        else:
+            outside = np.linalg.norm(solution.fun) > .009
+        if outside:
             raise ValueError(f"Expert waypoint outside the bounded workspace: {point.tolist()}")
         return solution.x
 

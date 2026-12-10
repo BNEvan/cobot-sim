@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cobot · 仿真工作站</title><link rel="stylesheet" href="/web/style.css">
+<title>Cobot · 仿真工作站</title><link rel="stylesheet" href="/web/style.css"><link rel="stylesheet" href="/web/library.css">
 <aside><header><svg viewBox="0 0 40 40" width="38" fill="none" stroke="currentColor" stroke-width="3.6"><path d="m7 33 5-8L8 14l16-7 7 12m-9 4 4-5 8 4 1 6M2 34h19"/><circle cx="9" cy="14" r="4" fill="#123031"/><circle cx="25" cy="8" r="4" fill="#123031"/></svg><div>COBOT <small>REAL2SIM</small></div></header>
-<nav><small>工作站</small><button data-page="run">任务运行</button><button data-page="pads">手柄与校准</button><button data-page="teach">人工示教</button><small>实验</small><button data-page="policy">模型部署</button><button data-page="ppo">PPO 训练与评测</button><button data-page="files">数据与回放</button><button data-page="cal">相机对齐</button></nav>
+<nav><small>工作站</small><button data-page="run">任务运行</button><button data-page="pads">手柄与校准</button><button data-page="teach">人工示教</button><small>实验</small><button data-page="policy">模型部署</button><button data-page="ppo">PPO 训练与评测</button><button data-page="files">数据与回放</button><button data-page="cal">图像对比</button></nav>
 <footer>ISAAC SIM 6.2<br>双臂 PiPER · 仿真环境</footer></aside>
 <main><div class="top"><h1 id="title">任务运行</h1><div class="row"><span id="online">正在连接</span><button onclick="refresh()">刷新资源</button></div></div>
 <div class="metrics"><div>运行状态<b id="state">待机</b></div><div>仿真帧率<b id="fps">—</b></div><div>仿真倍率<b id="speed">—</b></div><div>可用显存<b id="gpu">—</b></div><div>手柄连接<b id="n">0</b></div></div>
@@ -30,7 +30,7 @@
 <p id="taskScope" role="status">当前仿真场景为方块搬运，切换模型或指令不会更换场景。</p>
 <label>网页推理指令<textarea id="prompt" placeholder="输入本次推理指令"></textarea></label>
 <small>自动保存到当前浏览器。切换模型保留网页指令，临时使用模型原始指令不会覆盖已保存的内容。</small>
-<div class="row"><button id="useScenePrompt">恢复方块场景指令</button><button id="useModelPrompt">临时使用模型指令</button></div>
+<div class="row"><button id="useScenePrompt">恢复当前场景指令</button><button id="useModelPrompt">临时使用模型指令</button></div>
 <div class="row"><label><input type="checkbox" id="rtc"> 异步 RTC</label><label>同步执行步数 <input type="number" id="steps" value="10"></label><label>RTC 窗口 <input type="number" id="horizon" value="25"></label></div></article>
 <article id="ppo" hidden><h2>PPO 参数</h2><label>Checkpoint<select id="checkpoint"></select></label>
 <div class="form"><label>并行环境<input id="envs" value="12" type="number"></label><label>迭代次数<input id="iterations" type="number" value="100"></label><label>学习率<input id="lr" type="number" placeholder="沿用配置"></label><label>观察环境编号（-1 关闭）<input id="observe" type="number" value="-1"></label></div>
@@ -41,8 +41,7 @@
 <label>运行模式<select id="mode"><option value="gamepad">手柄示教</option><option value="keyboard">键盘示教</option><option value="script">自动脚本</option><option value="replay">轨迹回放</option><option value="policy">OpenPI 推理</option><option value="train">PPO 训练</option><option value="evaluate">PPO 评测</option></select></label>
 <label>物理设备<select id="device"><option value="cpu">CPU（cpu）</option><option value="cuda:0">GPU（cuda:0）</option></select></label>
 <small>两种模式都用 GPU 渲染 RTX 相机。单场景示教建议先用 CPU 物理，多环境训练可选 GPU。切换后需重新启动任务。</small>
-<label>任务布局<select id="layout"><option value="auto">按任务或录制配置</option><option value="center-left">桌面偏左（示教布局）</option><option value="original">原始布局</option></select></label>
-<label>相机配置<select id="optical"></select></label>
+<label>任务布局<select id="layout"><option value="auto">按任务或录制配置</option><option value="duck-cup">小黄鸭与蓝杯（左侧小黄鸭，右侧蓝杯）</option><option value="potato-plate">土豆与浅盘（左侧土豆，右侧浅盘）</option><option value="center-left">桌面偏左（示教布局）</option><option value="original">原始布局</option></select></label>
 <label id="replayRow" hidden>回放文件<select id="replay"></select></label>
 <div class="form"><label>随机种子<input type="number" id="seed" value="1000"></label><label>轮数<input type="number" id="episodes" value="1"></label></div>
 <div id="policySettings" hidden>
@@ -54,19 +53,55 @@
 <div>完全落入 <b id="fullRate">—</b></div>
 <button id="showPlacementReport" hidden>查看逐轮结果</button>
 </div>
-<details><summary>如何判定放置成功</summary><p>方块需先被提起，落桌后双臂撤离并稳定 0.5 秒。中心落入只检查中心点，完全落入要求所有边角都在绿色区域内。每轮每项最多计一次，完全落入也计入中心落入。</p></details>
+<details><summary>如何判定放置成功</summary><p id="placementHelp">方块需先被提起，落桌后双臂撤离并稳定 0.5 秒。中心落入只检查中心点，完全落入要求所有边角都在绿色区域内。每轮每项最多计一次，完全落入也计入中心落入。</p></details>
 </div>
 <div class="row"><label><input type="checkbox" id="gui">原生窗口</label><label><input id="randomized" type="checkbox">随机化</label><label><input id="videos" type="checkbox">导出 MP4</label></div>
 <button class="primary launch" onclick="start()">启动任务</button>
 <div class="row"><button data-act="pause">暂停</button><button data-act="resume">继续</button><button class="danger" data-act="stop">停止</button></div>
 <p id="tips"></p></article></div>
-<section id="files" hidden><article><h2>示教与回放</h2><select id="episode"></select>
-<label>OpenPI 加载验证模型<select id="exportModel"></select></label>
-<div class="row"><button onclick="page('run');$('mode').value='replay';mode();$('replay').value=val('episode')">设为回放任务</button><button onclick="checkTeaching()">检查示教与限位</button><button onclick="dataJob('export')">导出 LeRobot 并验证</button><button onclick="dataJob('video')">生成视频</button><a id="download">下载 HDF5</a></div><pre id="teachingStats" hidden aria-live="polite"></pre></article>
-<div class="pair"><article><h2>录像</h2><select id="movies"></select><video id="movie" controls></video></article><article><h2>运行报告</h2><select id="reports"></select><div class="placement" id="placementReport" hidden></div><pre id="report"></pre></article></div></section>
-<section id="cal" hidden><article><h2>相机对齐 <small>离线对比</small></h2><div class="form"><label>真机图像<input type="file" id="actual" accept="image/*"></label><label>仿真图像<input type="file" id="simulated" accept="image/*"></label><label>或从示教中取帧<select id="caldata"></select></label><label>相机<select id="cam"></select></label><label>帧号<input type="number" value="0" id="idx"></label><label>叠加透明度<input id="opacity" type="range" min="0" max="100" value="50"></label></div>
+<section id="files" hidden>
+<article class="library-head">
+  <div class="folder-bar">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
+    <label>项目目录<select id="project"></select></label>
+    <label id="batchField" hidden>批次目录<select id="batch"></select></label>
+    <div id="folderCounts" aria-live="polite"></div>
+  </div>
+  <div id="folderPath"></div>
+</article>
+<article class="library-body">
+  <div class="recordings-side">
+    <div class="top"><h2>文件列表</h2><span id="matchCount"></span></div>
+    <input id="fileSearch" type="search" placeholder="搜索编号、名称或标签" aria-label="搜索当前目录">
+    <div id="recordings" aria-label="当前目录的示教与录像"></div>
+    <p id="listMessage" role="status"></p>
+  </div>
+  <div class="recording-detail">
+    <div class="top">
+      <h2 id="recordingTitle">选择文件</h2>
+      <div class="row"><button id="recordPrev">上一条</button><button id="recordNext">下一条</button></div>
+    </div>
+    <input type="hidden" id="episode">
+    <div id="recordingPath"></div>
+    <video id="movie" controls playsinline preload="metadata" hidden></video>
+    <div id="movieEmpty" role="status">请选择项目目录</div>
+    <div id="videoBar" class="row" hidden><select id="movies" aria-label="切换录像或视角"></select><a id="downloadMovie" download>下载视频</a></div>
+    <div id="episodeActions" hidden>
+      <div class="row"><a id="download" download>下载 HDF5</a><button id="setReplay" onclick="page('run');$('mode').value='replay';mode();$('replay').value=val('episode')">设为回放任务</button><button id="checkTeachingButton" onclick="checkTeaching()">检查示教与限位</button><button onclick="dataJob('video')">生成视频</button></div>
+      <pre id="teachingStats" hidden aria-live="polite"></pre>
+      <details><summary>导出与验证</summary>
+        <div class="row"><label for="exportModel">OpenPI 加载验证模型</label><select id="exportModel"></select><button class="primary" onclick="dataJob('export')">导出 LeRobot 并验证</button></div>
+      </details>
+    </div>
+  </div>
+</article>
+<article id="reportPanel" hidden><details id="reportDetails"><summary>运行报告 <span id="reportCount"></span></summary>
+  <select id="reports" aria-label="运行报告"></select><div class="placement" id="placementReport" hidden></div><pre id="report"></pre>
+</details></article>
+</section>
+<section id="cal" hidden><article><h2>图像对比</h2><div class="form"><label>真机图像<input type="file" id="actual" accept="image/*"></label><label>仿真图像<input type="file" id="simulated" accept="image/*"></label><label>或从示教中取帧<select id="caldata"></select></label><label>相机<select id="cam"></select></label><label>帧号<input type="number" value="0" id="idx"></label><label>叠加透明度<input id="opacity" type="range" min="0" max="100" value="50"></label></div>
 <button onclick="frame()">读取仿真帧</button><div id="compare"><figure><img id="a">真机</figure><figure><img id="b">仿真</figure><figure><canvas id="overlay"></canvas>叠加</figure></div>
-<label>标定结果<select id="calfile"></select></label><pre id="optInfo"></pre><button onclick="$('optical').value=val('calfile');page('run')">用于下次任务</button></article></section>
+</article></section>
 <article class="logs"><div class="top"><h2>进程日志</h2><select id="log"><option value="sim">仿真</option><option value="pads">手柄</option><option value="rf">G7 Pro</option><option value="jpeg">预览</option><option value="data">数据导出</option><option value="model">模型</option></select></div><pre id="output">等待任务</pre></article>
 <div id="toast" hidden></div></main>
-<script src="/web/camera_sync_ui.js"></script><script src="/web/app.js"></script></html>
+<script src="/web/camera_sync_ui.js"></script><script src="/web/library.js"></script><script src="/web/app.js"></script></html>

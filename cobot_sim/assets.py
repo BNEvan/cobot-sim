@@ -49,6 +49,17 @@ def joint_pose(joint):
     return vector(pose.get("xyz", "0 0 0")), Rotation.from_euler("xyz", vector(pose.get("rpy", "0 0 0")))
 
 
+def seat_wrist_camera(link):
+    # In camera_link, the pinned CAD rear face is at Z = -0.744 mm and
+    # the bracket face at -4.082 mm. Align their normals as well as the gap.
+    # Only move the visual, keeping the calibrated optical frame unchanged.
+    visual = link.find("visual")
+    xyz, rotation = joint_pose(visual)
+    correction = Rotation.from_euler("x", -.0017301)
+    visual.remove(visual.find("origin"))
+    visual.insert(0, origin(xyz + [0., 0., -.00333854], correction * rotation))
+
+
 def freeze(joint, value=0):
     xyz, rotation = joint_pose(joint)
     kind = joint.get("type")
@@ -275,6 +286,7 @@ def build(args):
     # The CAD wrist collision mesh contains long disconnected appendages.
     # Keep the wrist body compact; retain both actual finger collision meshes.
     for side in ("fl", "fr"):
+        seat_wrist_camera(robot.find(f"./link[@name='{side}_camera_link']"))
         wrist = robot.find(f"./link[@name='{side}_link6']")
         for collision in wrist.findall("collision"):
             wrist.remove(collision)

@@ -294,7 +294,7 @@ class Console(unittest.TestCase):
             cfg = Start(
                 mode=mode,
                 checkpoint="runs/ppo/recovery-fixed/model_final.pt",
-                replay="runs/cube-center-left/episode_1000.hdf5",
+                replay="runs/cube/center-left/episode_1000.hdf5",
             )
             if (
                 mode in ("replay", "train", "evaluate")

@@ -1,0 +1,60 @@
+/* Local recording library */
+main:has(#files:not([hidden])) .metrics { display: none }
+#files { margin-top: 18px; container-type: inline-size }
+#files .library-head { padding: 14px 18px }
+.folder-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px }
+.folder-bar svg { color: var(--accent) }
+.folder-bar label { margin: 0; display: flex; align-items: center; gap: 10px; white-space: nowrap; min-width: 0; flex: 1 1 230px }
+.folder-bar select { margin: 0; min-width: 0; flex: 1; width: 0; font-weight: 550 }
+#folderCounts, #matchCount, #reportCount { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
+#folderCounts { color: var(--accent); white-space: nowrap }
+#folderPath, #recordingPath { font: 12px/1.5 ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere; margin-top: 7px }
+#folderPath { margin-left: 38px }
+.library-body { display: grid; grid-template-columns: clamp(248px, 26%, 340px) minmax(0, 1fr); padding: 0; overflow: hidden }
+.recordings-side { padding: 18px 12px 12px; border-right: 1px solid var(--line); background: var(--surface-2); min-width: 0; display: flex; flex-direction: column }
+.recordings-side .top { padding: 0 5px }
+#fileSearch { width: 100%; margin: 12px 0; padding: 9px 11px; font-size: 13px }
+#recordings { height: 0; flex: 1; min-height: 318px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+#recordings:empty { display: none }
+#recordings button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 9px; margin-bottom: 3px; text-align: left; white-space: normal; background: transparent; border-color: transparent; line-height: 1.5 }
+#recordings button:hover { background: #eaf2f3 }
+#recordings button[aria-current=true] { color: var(--accent-hover); background: #def2ed; border-color: #b8e3da }
+#recordings button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+#recordings .rec-id { font: 12px ui-monospace,monospace; color: #67818b; min-width: 2ch; max-width: 8ch; overflow: hidden; text-overflow: ellipsis }
+#recordings [aria-current=true] .rec-id { color: var(--accent); font-weight: 700 }
+.rec-info { min-width: 0 }
+.rec-info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.rec-info .rec-kind { font-size: 11px; color: #637f87; font-weight: 400; margin-top: 2px }
+.recording-detail { min-width: 0; padding: 18px 20px }
+#recordingTitle { overflow-wrap: anywhere }
+#movie, #movieEmpty { margin-top: 14px; border-radius: 8px; width: 100%; aspect-ratio: 2/1; max-height: 61vh }
+#movie { background: #11212a }
+#movieEmpty { display: grid; place-items: center; min-height: 150px; color: #56707a; background: var(--surface-2); border: 1px dashed var(--line-strong); padding: 18px; text-align: center }
+#videoBar select { min-width: 0; margin: 0; width: 0; flex: 1; font-size: 13px; text-overflow: ellipsis }
+#episodeActions { border-top: 1px solid var(--line); margin-top: 14px }
+#episodeActions summary, #reportPanel summary { font-size: 13px; font-weight: 550 }
+#reportPanel details { margin: 0 }
+#reportPanel select { margin-top: 14px }
+#reportPanel pre { margin-bottom: 0 }
+#reportCount { margin-left: 6px }
+@container (max-width: 710px) {
+  .library-body { grid-template-columns: minmax(0, 1fr) }
+  .recordings-side { border-right: none; border-bottom: 1px solid var(--line); padding: 12px }
+  #recordings { min-height: 132px; max-height: 22vh }
+  #recordings button { padding: 6px 9px }
+  #recordings .rec-info { flex: 1; display: flex; justify-content: space-between; gap: 7px }
+  #recordings .rec-kind { flex-shrink: 0 }
+  .recording-detail { padding: 13px }
+  #folderPath { margin-left: 0 }
+  .folder-bar svg { display: none }
+  .folder-bar label { flex-basis: 100% }
+  #files .library-head { padding: 12px }
+  .recording-detail .top { gap: 6px }
+  .recording-detail .top button { padding: 6px 10px }
+  .recording-detail .top .row { gap: 6px }
+  #recordingTitle { font-size: 14px }
+  #fileSearch { margin: 7px 0 }
+  #movie, #movieEmpty { margin-top: 9px }
+  #folderPath { margin-top: 4px }
+  .folder-bar { gap: 5px }
+}

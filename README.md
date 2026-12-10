@@ -1,12 +1,26 @@
 # Cobot Sim
 
-在 Isaac Sim 和 Isaac Lab 中运行 Cobot Magic 双臂方块抓放任务。可以从脚本演示开始，再通过本地网页控制台进行手柄示教、三路相机录制、HDF5 回放和 PPO 训练。
+在 Isaac Sim 和 Isaac Lab 中运行 Cobot Magic 双臂抓放任务。默认抓取方块，也可选择[土豆与浅盘](docs/usage.md#土豆与浅盘)或[小黄鸭与蓝杯](docs/usage.md#小黄鸭与蓝杯)布局。可以从脚本演示开始，再通过本地网页控制台进行手柄示教、三路相机录制、HDF5 回放和 PPO 训练。
 
 底盘、后方示教臂和中间相机臂固定。两只前臂按先左后右接收 14 维指令，每侧包含 6 个关节角（弧度）和 1 个夹爪开度（米）。基础仿真无需 ROS 2、真机、模型权重或 `real2sim_trans/`。
 
 **仓库已包含[基础模型](assets/robot/README.md)**，包括 [URDF](assets/robot/cobot.urdf)、28 个网格和 [Isaac Sim USD](assets/robot/cobot.usd)，合计约 224 MiB。普通 Git 克隆即可获取，无需 Git LFS。环境就绪后可直接启动，不需要另外下载厂家模型或进行 URDF 转换。
 
-[手柄与录制](docs/usage.md#本机仿真控制台与手柄示教) · [相机标定](docs/usage.md#apriltag-离线标定) · [OpenPI](docs/usage.md#openpi-与-rtc) · [训练与回放](docs/usage.md#方块任务与-ppo)
+[手柄与录制](docs/usage.md#本机仿真控制台与手柄示教) · [OpenPI](docs/usage.md#openpi-与-rtc) · [训练与回放](docs/usage.md#方块任务与-ppo)
+
+## 项目目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `cobot_sim/` | 仿真、采集、策略和控制台代码，网页位于 `web/` |
+| `assets/` | `robot/` 存放机器人模型，`tabletop/` 存放桌面物体 |
+| `tools/`、`tests/`、`docs/` | 检查与导出工具、单元测试、使用指南 |
+| `runs/` | 按项目和批次保存实验。方块实验位于 `cube/<批次>/`，网页任务位于 `console/`，小黄鸭示教位于 `duck_cup_pi05/` |
+| `build/datasets/local/` | 正式导出的 LeRobot 数据集。旁边的 `.hf/datasets/` 存放读取 Parquet 时生成的缓存 |
+| `build/diagnostics/` | 诊断录制、报告和试验脚本 |
+| `real2sim_trans/`、`build/migration/` | 工作站原始迁移包与解包后的运行资源 |
+
+相机外参使用仿真默认挂点。录像整理和从 HDF5 重新导出 MP4 的方法见[使用指南](docs/usage.md#按项目目录浏览数据与回放)。
 
 ## 1. 准备环境
 
@@ -50,7 +64,7 @@ uv pip install --python "$ISAAC_PY" -r requirements.txt
 
 此命令在无窗口模式下抓取方块并放入绿色目标区。首次启动需等待着色器编译。成功时 `runs/smoke/summary.json` 的 `episodes[0].result` 为 `placed`。录制文件 `runs/smoke/episode_1000.hdf5` 包含三路 RGB、关节状态、实际动作和时间戳。仅使用网页时可以直接跳到下一节。
 
-控制台、脚本任务、PPO、标定和诊断工具默认使用 `assets/robot/`。工作站同时存在 `build/cobot.urdf` 和 `build/usd/cobot.usd` 时优先使用本地模型。可用 `--usd assets/robot/cobot.usd` 显式选择随仓库提供的模型。自定义机器人执行脚本或手柄任务时，请同时传入对应的 `--urdf`。
+控制台、脚本任务、PPO 和诊断工具默认使用 `assets/robot/`。工作站同时存在 `build/cobot.urdf` 和 `build/usd/cobot.usd` 时优先使用本地模型。可用 `--usd assets/robot/cobot.usd` 显式选择随仓库提供的模型。自定义机器人执行脚本或手柄任务时，请同时传入对应的 `--urdf`。
 
 ## 3. 打开控制台
 
@@ -96,7 +110,7 @@ uv pip install --python "$ISAAC_PY" -r requirements.txt
 "$ISAAC_PY" -m cobot_sim.isaac probe
 ```
 
-- 单元测试默认跳过 OpenPI 回环测试。仓库自带 URDF 可直接运行逆运动学和标定测试。
+- 单元测试默认跳过 OpenPI 回环测试。仓库自带 URDF 可直接运行逆运动学和相机取景测试。
 - GPU 探针独立检查物理和三路渲染，结果写入 `runs/stage0/probe.json`。若失败，先在运行仿真的同一终端检查 `nvidia-smi -L` 和 PyTorch 的 CUDA 状态。
 - 找不到模块时，确认当前目录包含 `cobot_sim/`，并检查 `"$ISAAC_PY" -c 'import sys; print(sys.executable)'`。仅安装 `requirements.txt` 无法提供 Isaac Sim 或 Isaac Lab。
 - 控制台任务失败时，先看 `runs/console/sim-*/sim.log`。显存不足可关闭观察相机、原生窗口或本地模型。

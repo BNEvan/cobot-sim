@@ -74,7 +74,6 @@ def exercise(ipc, sim, mixed):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--mixed", action="store_true", help="Simulate G7 Pro + Xbox instead of dual Xbox")
-    cli.add_argument("--optical", type=Path, help="Test a calibrated optical profile in Isaac")
     cli.add_argument("--device", default="cpu", choices=["cpu", "cuda:0"])
     args = cli.parse_args()
     base = Path("build/diagnostics")
@@ -92,8 +91,6 @@ def main():
         cmd = [sys.executable, "-m", "cobot_sim.rollout", "teleop", "--input", "gamepad",
                "--no-gui", "--device", args.device, "--channel", "bench", "--output", str(out),
                *workbench_args()]
-        if args.optical:
-            cmd.extend(["--optical", str(args.optical)])
         with (out / "sim.log").open("w") as log:
             sim = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
             try:

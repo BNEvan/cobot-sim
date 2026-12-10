@@ -435,7 +435,7 @@
   </joint>
   <link name="fl_camera_link">
     <visual>
-      <origin rpy="0.0 -1.57 -1.57" xyz="0.0 0.0 0" />
+      <origin xyz="0 0 -0.00333854" rpy="-3.140117216 -1.569862553 1.570117215" />
       <geometry>
         <mesh filename="upstream/aloha_new_description/meshes/dabai.dae" />
       </geometry>
@@ -725,7 +725,7 @@
   </joint>
   <link name="fr_camera_link">
     <visual>
-      <origin rpy="0.0 -1.57 -1.57" xyz="0.0 0.0 0" />
+      <origin xyz="0 0 -0.00333854" rpy="-3.140117216 -1.569862553 1.570117215" />
       <geometry>
         <mesh filename="upstream/aloha_new_description/meshes/dabai.dae" />
       </geometry>

@@ -198,7 +198,7 @@ def teach(env, args, sensors, dual, rt, ros=None):
                             devices=[
                                 {k: p[k] for k in ("id", "kind", "slot", "profile", "bias")} for p in active
                             ],
-                            optical=str(args.optical) if args.optical else None,
+                            camera_profile="approximate_mount_relative",
                         ),
                     )
                     paused = fault = False

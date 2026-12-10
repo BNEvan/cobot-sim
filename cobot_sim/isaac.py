@@ -107,7 +107,7 @@ def import_robot(args):
                 root_joint.CreateAttribute(attr.GetName(), attr.GetTypeName(), custom=False).Set(attr.Get())
     if [p for p in stage.Traverse() if p.HasAPI(UsdPhysics.ArticulationRootAPI)] != [root_joint]:
         raise RuntimeError("Expected exactly one articulation anchored by the world fixed joint")
-    cameras = author_cameras(stage, optical=args.optical)
+    cameras = author_cameras(stage)
     output = args.output.resolve() / "cobot.usd"
     temporary = output.with_name(".cobot.candidate.usd")
     if not stage.Flatten(addSourceFileComment=False).Export(str(temporary)):
@@ -118,7 +118,7 @@ def import_robot(args):
     temporary.replace(output)
     report(args.report, {"status": "passed", "usd": str(output), "articulation_root": str(root_joint.GetPath()),
                          "joint_names": sorted(joints), "cameras": cameras,
-                         "camera_profile": "supplied" if args.optical else "approximate"})
+                         "camera_profile": "approximate"})
 
 
 def stage_geometry(args):
@@ -237,7 +237,6 @@ def main():
     asset.add_argument("--urdf", type=Path, default=Path("build/cobot.urdf"))
     asset.add_argument("--output", type=Path, default=Path("build/usd"))
     asset.add_argument("--report", type=Path, default=Path("runs/asset/import.json"))
-    asset.add_argument("--optical", type=Path)
     probe = sub.add_parser("probe")
     probe.add_argument("--device", default="cuda:0")
     probe.add_argument("--width", type=int, default=640)

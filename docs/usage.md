@@ -12,11 +12,98 @@
 ./start.sh
 ```
 
-保持终端打开，在网页选择任务并点击「启动任务」。需要本地 OpenPI 推理时，先在「模型部署」加载模型。手柄校准、录像浏览和离线标定可以独立运行，无需预先启动 Isaac Sim。
+保持终端打开，在网页选择任务并点击「启动任务」。需要本地 OpenPI 推理时，先在「模型部署」加载模型。手柄校准、录像浏览和图像对比可以独立运行，无需预先启动 Isaac Sim。
 
 结束时先保存需要保留的示教，在启动终端按一次 **Ctrl+C**，等待返回命令行。控制台会停止仿真和自己启动的模型、手柄及预览进程，释放已接管的 G7 接口。关闭网页不会停止服务。
 
 如果之前通过 `systemd-run` 启动了本项目的 `cobot-console-session.service`，脚本会复用这个后台会话，Ctrl+C 也会关闭它。若其他终端已直接启动控制台，请回原终端退出。
+
+### 按项目目录浏览数据与回放
+
+在本地 `runs/` 下为每个项目建一个子目录。可以直接存放示教和视频，也可以按日期或实验名称再分批次。例如，下面的项目有一个名为 `第一批` 的批次。
+
+```text
+runs/桌面整理/第一批/
+├── episodes/episode_000001.hdf5
+├── previews/episode_000001.mp4
+├── videos/episode_000001/cam_high.mp4
+├── videos/episode_000001/cam_left_wrist.mp4
+└── summary.json
+```
+
+在[数据与回放](http://127.0.0.1:8016/#files)点击「刷新资源」，选择「项目目录」及可选的「批次目录」。网页只展示当前目录的示教、录像和报告。文件可按编号、名称或标签搜索。选中示教后，在播放器下方切换录像或相机。网页会记住上次选择，也可以复制地址栏链接定位到同一条记录。
+
+建议示教和录像使用相同的文件名前缀，例如 `episode_000001.hdf5` 和 `episode_000001.mp4`。多视角录像放在示教同名目录里。同批次也支持按唯一编号匹配，如 `01_demo.mp4`。只有视频或只有示教也会显示。新项目无需注册，可选的 `project.json` 支持用 `name` 设置项目显示名，用 `labels` 将相对文件路径映射到搜索标签。
+
+方块历史批次集中在 `runs/cube/<批次>/`。策略对照实验的三路原始 RGB 保存在每条 HDF5 中。要恢复某轮的分相机 MP4，可在「数据与回放」选中该轮导出，也可执行以下命令（需安装 FFmpeg）。
+
+```bash
+"$ISAAC_PY" -m cobot_sim.video runs/pi05/sync10/episode_1001.hdf5 runs/pi05/sync10/video_1001
+```
+
+### 小黄鸭与蓝杯
+
+在「任务布局」中选择「小黄鸭与蓝杯」，可以用自动脚本、手柄、键盘或 OpenPI 操作。左侧的[小黄鸭](../assets/tabletop/duck.usd)面向右侧的[蓝杯](../assets/tabletop/cup.usd)，相距约 25 cm。杯子固定在桌面，杯口敞开，杯底保留直径 20 mm 的通孔。按照片比例估算，小黄鸭长约 56 mm、宽 46 mm、高 45 mm，仿真质量设为 38 g。杯口外径 92 mm，高 110 mm。杯身印花为简化图案。
+
+以下命令执行一次抓放。若有重建工作台，可追加 `--workbench build/workbench.usda`。网页会自动使用可用的重建工作台。
+
+```bash
+"$ISAAC_PY" -m cobot_sim.rollout script --layout duck-cup --top-down --output runs/duck-cup
+```
+
+也可以单独打开[格纹桌面场景](../assets/tabletop/duck_cup_scene.usd)，选择 `/World/Side` 或 `/World/Above` 查看。这个文件内含模型、桌面和灯光，可独立于机械臂和本机重建文件使用。需要重建资产时运行 `"$ISAAC_PY" tools/build_tabletop.py`。
+
+### 双臂小黄鸭示教数据
+
+在本地构建的机器人和重建工作台齐备时，从仓库根目录运行以下命令。采集器使用仿真默认相机挂点。以 20 Hz 保存三路 640 × 480 RGB、双臂 14 维状态与绝对动作。默认 100 条包含 60 条单臂和 40 条夹杯沿协作示教。再次执行同一采集命令可从已保存的成功轨迹续采。
+
+```bash
+"$ISAAC_PY" -m cobot_sim.duck_collect --count 100 --seed 202612080 \
+  --output runs/duck_table_edge
+"$ISAAC_PY" -m tools.duck_previews --source runs/duck_table_edge --count 100
+"$ISAAC_PY" -m tools.check_duck_grasps --source runs/duck_table_edge
+"$ISAAC_PY" -m cobot_sim.duck_collect --replay runs/duck_table_edge/episodes/episode_00000?.hdf5 \
+  --output runs/duck_table_edge/review
+```
+
+中臂相机当前默认旋转为 `[-30°, 0°, 0°]`。调整视角后，使用独立输出目录采集新数据。已有示教可单独更新预览，以下命令在 Isaac Sim 中按每帧记录的关节状态和物体位姿渲染高位画面，并与该帧的左右腕原图合成。夹爪两指的位置由开度对称还原。输出目录包含 `previews/` 和 `videos.json`，不会改写 HDF5 和 LeRobot 中的原始训练图像。直接运行 `tools.duck_previews` 会用 HDF5 内的原始视角覆盖同名视频。
+
+```bash
+"$ISAAC_PY" -m tools.render_duck_previews --source runs/duck_table_edge --output build/duck_preview_render
+```
+
+每个 HDF5 的 `metadata_json` 记录初始场景和物性。`scene.arm` 为抓鸭侧，0 代表左臂，1 代表右臂。`rollout/duck_pose` 和 `rollout/cup_pose` 保存以米为单位的 XYZ 和 XYZW 四元数。`rollout/phase` 保存控制阶段。回放从记录的初态重新执行动作，物理接触的差异可能改变落点。查看 `replay.json` 中的误差和判定。
+
+鸭子直立放置，初始朝向 `scene.yaw` 以弧度记录，从四个方向分层采样，每个方向随机偏转 ±30°。通过改变鸭子摆放方向，100 条中分别安排 50 次偏头尾和 50 次偏身体两侧的夹取。读取旧示教的初始布局试录时，忽略旧的 `scene.wrist_yaw`。
+
+自动脚本和示教采集都优先让两指连线在桌面上的投影平行于桌面近边（世界 Y 轴）。逆运动学求解会兼顾抓取位置、腕关节转角和指尖净空，允许小幅转腕、俯仰和侧倾。鸭子的朝向和夹取标签不参与手腕控制。抓取点高出桌面 21.5 mm，目标开度 37 mm，接触后的实际开度由物理仿真决定。
+
+鸭子由刚体核心和六段柔顺碰撞面近似。接触面具有弹性、阻尼、侧向摩擦和抗扭摩擦，外观网格不随挤压变形。采集器按 20 Hz 比较夹紧结束到松开前鸭子在夹爪坐标系内的位姿，相对位移超过 1 mm 或相对转角超过 2° 的轨迹会被剔除。物性保存在 `config.duck_physics`，实测数据保存在 `grip_metrics`。新旧物性或控制配置不同，须分目录采集。
+
+运行 `tools.check_duck_grasps` 可复核方向和滑移，结果保存在 `grasps.json`。`grip_axis_deg` 是夹紧时两指连线在桌面上的投影与近边的夹角。原始中臂视角下，`projected_edge_deg` 记录根据相机挂点和关节状态投影到画面后的夹角。网页「数据与回放」中选择对应项目目录，即可按编号、场景、抓鸭侧和夹法搜索。
+
+在本地 OpenPI 环境中导出并逐条核验。新一批数据使用独立的输出目录和 `--repo-id`。
+
+```bash
+export JAX_PLATFORMS=cpu HF_HUB_OFFLINE=1
+export PYTHONPATH="$PWD:$PWD/build/migration/runtime/openpi/src:$PWD/build/migration/runtime/openpi/packages/openpi-client/src"
+build/openpi-mirror/bin/python -m cobot_sim.export --repo-id local/duck_table_edge runs/duck_table_edge/episodes/episode_*.hdf5
+build/openpi-mirror/bin/python -m tools.check_duck_dataset --repo-id local/duck_table_edge --source runs/duck_table_edge
+```
+
+### 土豆与浅盘
+
+在「任务设置」的「任务布局」中选「土豆与浅盘」，然后启动自动脚本、手柄示教、键盘示教或 OpenPI 推理。回放时选「按任务或录制配置」即可恢复录制时的布局。原有默认布局和 PPO 仍使用方块。
+
+从命令行运行一次自动抓放可用以下命令。有重建工作台时可追加 `--workbench build/workbench.usda`。
+
+```bash
+"$ISAAC_PY" -m cobot_sim.rollout script --layout potato-plate --top-down --output runs/potato-plate
+```
+
+俯视时左侧的[土豆](../assets/tabletop/potato.usd)是可抓取刚体，右侧的[浅盘](../assets/tabletop/plate.usd)固定在桌面，盘底和盘沿都有碰撞。两者中心相距约 19 cm。照片没有标尺，土豆按 90 × 63 × 50 mm、145 g 建模，盘外径约 160 mm，高约 20 mm。可修改 [建模脚本](../tools/build_tabletop.py) 后运行 `"$ISAAC_PY" tools/build_tabletop.py` 重新生成。改变尺寸时需同步核对 [工作台参数](../cobot_sim/workbench.py) 中的初始高度、盘底厚度和内径。
+
+为兼容旧版录制，HDF5 中的 `rollout/cube_pos_m` 记录当前可抓取物体的位置。可用元数据 `layout` 区分方块、土豆和小黄鸭。
 
 ### 手动检查与启动
 
@@ -73,11 +160,11 @@ bash tools/g7-access.sh
 
 本地模型在 [models.json](../cobot_sim/models.json) 登记。权重目录相对 `build/migration`，归一化文件相对权重目录。配置名称须在 OpenPI 环境中存在。远程推理填写支持 RTC v1 的 WebSocket 地址。PPO 页支持续训、评测和曲线。选择环境序号可查看关节和物体位置投影，默认不为多环境启动 RTX 相机。
 
-当前 `step_2000` 对应 `in_the_pot`，任务是开盖、放入物体、重新盖好。网页推理默认使用方块场景指令，手动修改后保存在当前浏览器中。加载模型和启动推理都读取网页指令，切换模型不会自动改写它。手动点「临时使用模型指令」可在当前页面填入模型原始指令，刷新后恢复已保存的网页指令。当前 Isaac 任务只有方块和目标区，两种布局只会改变它们的位置。修改指令不会生成锅具或改变判定条件。使用该权重跑方块场景时，报告中的 `evaluation_scope` 为 `cross_task`，`success_rate` 只衡量方块放置。外部服务的权重无法从地址推断，命令行连接已知权重时可显式提供 `--model-id`。
+当前 `step_2000` 对应 `in_the_pot`，任务是开盖、放入物体、重新盖好。网页推理按任务布局提供默认指令，方块、土豆和小黄鸭的自定义指令分别保存在当前浏览器中。加载模型和启动推理都读取网页指令，切换模型不会自动改写它。手动点「临时使用模型指令」可在当前页面填入模型原始指令，刷新后恢复已保存的网页指令。修改指令不会生成锅具或改变判定条件。使用该权重跑方块、土豆或小黄鸭场景时，报告中的 `evaluation_scope` 为 `cross_task`，`success_rate` 只衡量所选布局的放置任务。外部服务的权重无法从地址推断，命令行连接已知权重时可显式提供 `--model-id`。
 
 在「模型部署 → 任务设置」填写每轮推理时长上限，默认 60 个仿真秒，可输入正整数。命令行使用 `--policy-seconds 60`，控制台 API 使用 `policy_seconds`。每轮单独计时，暂停和等待模型响应不消耗仿真时间。该参数仅用于 OpenPI 推理。
 
-两项成功率都要求方块曾被提起，落桌后双臂末端均离开方块超过 70 mm，线速度和角速度低于阈值并持续稳定 0.5 秒。中心落入只检查方块中心是否在绿色方形内，完全落入同时检查旋转后的全部边角。每轮分别记录首次达标时间，中心落入后仍可继续调整，完全落入会提前结束。两项均以已尝试轮数为分母，包括超时、停止和服务失败。完全落入也计入中心落入。
+两项成功率都要求物体曾被提起，放下后双臂末端均离开物体超过 70 mm，线速度和角速度低于阈值并持续稳定 0.5 秒。方块场景的中心落入检查方块中心是否在绿色方形内，完全落入同时检查旋转后的全部边角。土豆场景要求土豆停在盘底高度，中心落入检查土豆中心是否在盘沿内，完全落入检查整个轮廓。小黄鸭需落到杯底且整体低于杯沿，中心落入检查鸭身中心，完全落入检查整个轮廓是否在杯口内。每轮分别记录首次达标时间，中心落入后仍可继续调整，完全落入会提前结束。两项均以已尝试轮数为分母，包括超时、停止和服务失败。完全落入也计入中心落入。
 
 「数据与回放 → 运行报告」展示两项成功率和每轮首次达标时间。`summary.json` 的 `center_success_rate` 和 `full_success_rate` 对应两项成功率，`success_rate` 保持完全落入口径。每轮 HDF5 元数据记录 `center_success_s`、`full_success_s` 和 `elapsed_sim_s`。逐帧 `rollout/post_step_center_placed` 和 `rollout/post_step_full_placed` 是执行该帧动作后的达标状态，图像和关节观测仍为执行前采样。
 
@@ -92,25 +179,6 @@ bash tools/g7-access.sh
 ```bash
 "$ISAAC_PY" -m tools.check_rtx --cycles 20 --mixed --active --device cpu
 ```
-
-### AprilTag 离线标定
-
-复制 [标定板模板](../tools/grid.example.json)，填入现场内参、畸变、分辨率、实测标签边长和间距。使用 36h11，标签 ID 从左上角逐行递增，板坐标向右为 X，向下为 Y，Z 指向板内。填入以米为单位的 4×4 齐次变换 `base_from_board`，它把板坐标变换到机器人 URDF 根坐标。标定板须固定。已知板与桌面坐标关系时可补充 `board_from_table`，否则仅输出桌面平面。模板里的空变换不能直接用于求解。
-
-用以下命令生成 A4 横向标定板，按 100% 实际大小打印，关闭适应页面缩放，检查底部标尺是否为 100 mm，再采集照片。
-
-```bash
-"$ISAAC_PY" -m tools.print_grid tools/grid.example.json board.svg
-"$ISAAC_PY" -m cobot_sim.calibration tools/grid.example.json --extract REAL.hdf5 --every 30 --output runs/grid
-# 根据实物修改 runs/grid/samples.json 和筛选的照片后执行
-"$ISAAC_PY" -m cobot_sim.calibration runs/grid/samples.json --output runs/grid/solution
-```
-
-输入是真机同步记录，需包含 RGB、关节位置与时间戳。保留每张至少看见两个标签、手臂停止时的清晰图像。每侧腕部建议采集 20～30 个绕不同轴旋转的姿态。每路标记独立验证姿态 `holdout=true`，避免同一静止段进入训练和验证。可用实测的 `base_from_mount` 替代关节正运动学。核对 `validation.json` 的像素、毫米和角度误差后，在控制台选择生成的 `optical.json` 或传给 `--optical`。在「相机对齐」比较已去畸变的真机图与相同关节姿态的仿真图。工具不会驱动真机。
-
-抽帧工具会核对图像尺寸和内参，保留可用的相机和双臂话题时间戳。只有确认录制图像是同视场等比缩放时才添加 `--resize-intrinsics`。裁切或视场变化需要重新提供匹配的内参。抽帧默认每五张有效图像标记一张验证图，仍需按不同静止姿态人工复核分组。固定相机可在验证帧单独提供重新实测的 `base_from_board`，用于验证不同板位的空间误差。求解用的照片必须保持板位不变。
-
-用 `"$ISAAC_PY" -m tools.check_calibration` 可以在没有实物标定板时检查三路 AprilTag 图像检测、手眼求解、独立验证和 USD 相机变换。测试使用合成图像，输出在 `build/diagnostics/synthetic-grid-*/`。将该目录的 `optical.json` 传给 `tools.check_disconnect --mixed --optical` 可在独立仿真中验证加载。真机外参需另用现场照片求解。
 
 ## OpenPI 与 RTC
 
@@ -182,7 +250,9 @@ Keyboard teleoperation uses W/S, A/D and Q/E for translation, F to close and R t
 
 New script and teleoperation runs default to `--layout center-left`, with the cube and placement pad both left of the table centre in the overhead view. Use `--layout original` for the previously validated layout. Replay reads the layout recorded in the HDF5 metadata and uses the original layout for older recordings. OpenPI inference defaults to the gamepad teaching layout, both ready poses and 75 mm gripper gaps. Use `--layout original` to reproduce the previous policy layout and zero joint angles. PPO keeps its original layout.
 
-Add `--review-views --videos` to save fixed overhead, wide overview, left and right oblique, and low side views. Use `--top-down --videos` for the overhead view alone. The review cameras are under `/World/ReviewCameras` in the running scene and their recordings live in `rollout/preview_images`. The policy and LeRobot export use the three robot cameras. By default the high camera on the middle arm aims at the tabletop centre, and the wrist camera roll follows the physical sample images.
+Add `--review-views --videos` to save fixed overhead, wide overview, left and right oblique, and low side views. Use `--top-down --videos` for the overhead view alone. The review cameras are under `/World/ReviewCameras` in the running scene and their recordings live in `rollout/preview_images`. The policy and LeRobot export use the three robot cameras.
+
+The three default optical poses are fixed relative to their camera mounts. The wrist views place the fingertips in the lower half of the frame. The high view uses the table edge and left wrist housing in the Task2 sample as approximate references.
 
 To reproduce the state-based PPO curriculum, train the fixed layout and pass its saved checkpoint into the randomized layout. `--warmstart` collects successful DiffIK demonstrations and uses recovery states from policy rollouts to initialize the actor. Evaluation executes the learned actor. Use the same observation profile when resuming or evaluating these checkpoints.
 
@@ -204,4 +274,4 @@ build/migration/runtime/openpi/.venv/bin/python -m cobot_sim.export runs/smoke/e
 build/migration/runtime/openpi/.venv/bin/python -m cobot_sim.export --check-existing --repo-id local/cobot_cube
 ```
 
-Use `--optical` with a JSON object keyed by camera. Each entry can supply `mount`, `parent_from_optical` (4×4 matrix, translation in metres), `resolution` (width, height) and `K` (camera matrix). The rollout path uses rectified pinhole inputs. Without calibrated transforms the recorded camera profile is approximate. To publish telemetry, source ROS 2 Jazzy and add `--ros-domain-id 42` or another isolated simulation domain. Topics are under `/cobot_sim`.
+To publish telemetry, source ROS 2 Jazzy and add `--ros-domain-id 42` or another isolated simulation domain. Topics are under `/cobot_sim`.

@@ -59,17 +59,34 @@ function act(op, params = {}) {
 }
 
 const localEndpoint = "ws://127.0.0.1:8000";
-const cubePrompt = "Pick up the cube on the left and put it in the target area on the right.";
-const promptKey = "cobot.sim.cube_placement.prompt";
+const cubeScene = {
+  task: "cube_placement", label: "方块搬运",
+  prompt: "Pick up the cube on the left and put it in the target area on the right.",
+  help: $("placementHelp").textContent
+};
+const objectScenes = {
+  "potato-plate": {
+    task: "potato_placement", label: "土豆放入浅盘",
+    prompt: "Pick up the potato on the left and put it in the plate on the right.",
+    help: "土豆需先被提起，放到盘底后双臂撤离并稳定 0.5 秒。中心落入检查土豆中心，完全落入要求整个轮廓在盘沿内。"
+  },
+  "duck-cup": {
+    task: "duck_placement", label: "小黄鸭放入蓝杯",
+    prompt: "Pick up the yellow rubber duck on the left and put it into the blue cup on the right.",
+    help: "小黄鸭需先被提起，落到杯底且低于杯沿，双臂撤离后稳定 0.5 秒。中心落入检查鸭身中心，完全落入要求整个轮廓在杯口内。"
+  }
+};
+const selectedScene = () => objectScenes[val("layout")] || cubeScene;
+const promptKey = () => "cobot.sim." + selectedScene().task + ".prompt";
 function webPrompt() {
-  try { return localStorage.getItem(promptKey)?.trim() || cubePrompt; }
-  catch { return cubePrompt; }
+  try { return localStorage.getItem(promptKey())?.trim() || selectedScene().prompt; }
+  catch { return selectedScene().prompt; }
 }
 function saveWebPrompt() {
   const text = val("prompt").trim();
   try {
-    if (text && text !== cubePrompt) localStorage.setItem(promptKey, text);
-    else localStorage.removeItem(promptKey);
+    if (text && text !== selectedScene().prompt) localStorage.setItem(promptKey(), text);
+    else localStorage.removeItem(promptKey());
   } catch { /* The field still works when browser storage is unavailable. */ }
 }
 $("prompt").value = webPrompt();
@@ -85,10 +102,10 @@ function modelInfo() {
   }
   const source = local ? "已加载 " + id : "所选模型 " + id + "，服务端权重未核实";
   const scene = val("layout") === "original" ? "原始布局" : "手柄示教布局，双臂准备姿态";
-  const scope = !profile.task ? "训练任务未登记。" : profile.task === "cube_placement" ?
-    "模型与场景任务一致。" : "跨任务测试。成功率只统计方块放置，不能衡量模型原任务的表现。";
+  const scope = !profile.task ? "训练任务未登记。" : profile.task === selectedScene().task ?
+    "模型与场景任务一致。" : "跨任务测试。成功率只统计当前场景的放置结果，不能衡量模型原任务的表现。";
   const text = source + " · " + (profile.task_label || profile.task || "未知任务") +
-    "。仿真场景为方块搬运（" + scene + "）。" + scope;
+    "。仿真场景为" + selectedScene().label + "（" + scene + "）。" + scope;
   if ($("taskScope").textContent !== text) set("taskScope", text);
 }
 let serviceCheck = 0;
@@ -192,6 +209,7 @@ const resource = path => "/api/file?path=" + encodeURIComponent(path);
 const sections = ["run", "pads", "teach", "policy", "ppo", "files", "cal"];
 
 function page(name, reportPath) {
+  if (current === "files" && name !== "files") $("movie").pause();
   current = name;
   for (const el of document.querySelectorAll("nav button")) {
     el.classList.toggle("active", el.dataset.page === name);
@@ -222,7 +240,7 @@ function mode(go = true) {
   show("policySettings", m === "policy");
   $("seed").disabled = m === "replay";
   const ppo = ["train", "evaluate"].includes(m);
-  for (const k of ["layout", "episodes", "optical", "videos"]) $(k).disabled = ppo;
+  for (const k of ["layout", "episodes", "videos"]) $(k).disabled = ppo;
   $("episodes").disabled ||= m === "gamepad";
   $("videos").disabled ||= m === "gamepad";
   $("gui").disabled = m === "keyboard";
@@ -231,7 +249,7 @@ function mode(go = true) {
 }
 async function start() {
   const job = {};
-  for (const k of ["mode", "device", "layout", "replay", "optical", "endpoint", "checkpoint"]) job[k] = val(k);
+  for (const k of ["mode", "device", "layout", "replay", "endpoint", "checkpoint"]) job[k] = val(k);
   for (const k of ["seed", "episodes", "envs", "iterations", "observe", "steps", "horizon"]) job[k] = +val(k);
   for (const k of ["gui", "randomized", "videos", "rtc", "compact", "pregrasp", "fixed_lr", "warmstart"]) job[k] = $(k).checked;
   if (job.mode === "replay") delete job.seed;
@@ -255,25 +273,19 @@ async function start() {
   if (job.mode === "gamepad") page("teach");
   notice("任务已提交")
 }
+const library = recordingLibrary();
+let refreshId = 0;
 async function refresh(reportPath) {
-  files = await (await fetch("/api/files")).json();
-  for (const k of ["episode", "replay", "caldata"]) opts(k, files.episodes);
-  opts("movies", files.videos);
-  opts("reports", files.reports);
-  opts("optical", files.optical, "默认近似外参");
-  opts("calfile", files.optical, "选择 optical.json");
+  const id = ++refreshId;
+  const listing = await (await fetch("/api/files")).json();
+  if (id !== refreshId) return;
+  files = listing;
+  opts("replay", files.replay);
+  opts("caldata", files.episodes);
   opts("checkpoint", files.checkpoints, "新建训练");
   opts("model", Object.keys(files.models));
   opts("exportModel", Object.keys(files.models));
-  if (current === "files") {
-    if (reportPath && files.reports.includes(reportPath)) $("reports").value = reportPath;
-    $("reports").onchange().then(() => {
-      if (reportPath && val("reports") === reportPath && current === "files")
-        $("reports").scrollIntoView({block: "center"});
-    });
-    $("episode").onchange();
-    $("movies").onchange()
-  }
+  if (current === "files") library.configure(files, reportPath);
   $("model").onchange();
   displayMedia()
 }
@@ -379,7 +391,9 @@ function displayMedia() {
     set("source", !pictureURL ? "正在接收画面…" : (note || (stale ? "画面延迟 · 检查连接" : "● 实时")) + count);
   } else {
     if (stream) stopPreview();
-    let demo = files.videos.find(x => x.endsWith("center-left-" + view + "-view.mp4"));
+    const clip = {three: "three_camera_view.mp4", six: "six_view.mp4"}[view] || "video_1000/" + view + ".mp4";
+    let demo = files.videos.find(x => x.endsWith("/cube/center-left/" + clip));
+    if (!demo) demo = files.videos.find(x => x.endsWith("center-left-" + view + "-view.mp4"));
     if (!demo) demo = files.videos.find(x => x.endsWith("cube-center-left/video_1000/" + view + ".mp4"));
     const finished = monitoredJob && monitoredJob === s.jobs?.sim?.log && !live("sim");
     const available = !!demo && !live("sim") && !finished;
@@ -737,23 +751,25 @@ $("useModelPrompt").onclick = () => {
   $("prompt").value = prompt;
 };
 $("useScenePrompt").onclick = () => {
-  $("prompt").value = cubePrompt;
+  $("prompt").value = selectedScene().prompt;
   saveWebPrompt();
 };
-$("layout").onchange = modelInfo;
-$("episode").onchange = () => {
-  $("download").href = resource(val("episode"));
-  show("teachingStats", false);
+$("layout").onchange = () => {
+  $("prompt").value = webPrompt();
+  set("placementHelp", selectedScene().help);
+  modelInfo();
 };
-$("movies").onchange = () => {
-  if (val("movies")) $("movie").src = resource(val("movies"))
-};
-$("calfile").onchange = async () => set("optInfo", val("calfile") ?
-  (await (await fetch(resource(val("calfile")))).text()).slice(0, 16000) : "");
 $("reports").onchange = async () => {
   const path = val("reports");
   show("placementReport", false);
-  const text = path ? await (await fetch(resource(path))).text() : "";
+  set("report", "正在读取报告…");
+  let text = "";
+  if (path) {
+    try {
+      const response = await fetch(resource(path));
+      text = response.ok ? await response.text() : "报告已移动或删除，请刷新资源";
+    } catch { text = "无法读取报告，请刷新资源" }
+  }
   if (path !== val("reports")) return;
   set("report", text.slice(0, 16000));
   if (!text.includes('"center_success_rate"')) return;
@@ -791,5 +807,5 @@ setInterval(async () => {
   }
 }, 1600);
 page(sections.includes(location.hash.slice(1)) ? location.hash.slice(1) : "run");
-refresh();
+if (current !== "files" && current !== "cal") refresh();
 connect()

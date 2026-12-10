@@ -9,22 +9,36 @@ from uuid import uuid4
 
 import numpy as np
 
+from .workbench import DUCK_LAYOUT, POTATO_LAYOUT
+
 CAMERAS = ("cam_high", "cam_left_wrist", "cam_right_wrist")
 CUBE_PROMPT = "Pick up the cube on the left and put it in the target area on the right."
 CUBE_TASK = "cube_placement"
 
 
-def policy_context(model_id, prompt=None):
-    """The simulator scores cube placement even if a different policy is connected."""
+def scene_prompt(layout):
+    if layout == DUCK_LAYOUT:
+        return "Pick up the yellow rubber duck on the left and put it into the blue cup on the right."
+    if layout == POTATO_LAYOUT:
+        return "Pick up the potato on the left and put it in the plate on the right."
+    return CUBE_PROMPT
+
+
+def policy_context(model_id, prompt=None, *, layout=None):
+    """Score the selected scene independently of the connected policy."""
     from .launch import registry
     model = registry().get(model_id, {})
     task = model.get("task")
-    instruction = (prompt or "").strip() or CUBE_PROMPT
+    instruction = (prompt or "").strip() or scene_prompt(layout)
+    scene_task, metric = {
+        DUCK_LAYOUT: ("duck_placement", "duck_in_cup"),
+        POTATO_LAYOUT: ("potato_placement", "potato_in_plate"),
+    }.get(layout, (CUBE_TASK, "cube_placed_on_target"))
     scope = "unknown_model_task" if not task else (
-        "same_task" if task == CUBE_TASK else "cross_task"
+        "same_task" if task == scene_task else "cross_task"
     )
-    return dict(scene_task=CUBE_TASK, model_task=task, evaluation_scope=scope,
-                success_metric="cube_placed_on_target", prompt=instruction)
+    return dict(scene_task=scene_task, model_task=task, evaluation_scope=scope,
+                success_metric=metric, prompt=instruction)
 
 
 def observation(state, images, prompt):

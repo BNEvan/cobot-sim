@@ -12,9 +12,9 @@ import numpy as np
 from .control import JOINT_NAMES, command, physical_targets, robot_state
 from .isaac import read_rgb, report
 from .placement import POLICY_SECONDS, placement_summary
-from .policy import CUBE_PROMPT, Policy, observation, policy_context
+from .policy import Policy, observation, policy_context, scene_prompt
 from .recording import Episode, replay_frames
-from .workbench import CUBE_LAYOUTS
+from .workbench import DUCK_LAYOUT, LAYOUTS, PROP_PAIRS
 from .robot_files import default_urdf, default_usd
 
 
@@ -24,18 +24,18 @@ def scene_profile(mode, layout=None, recorded=None, *, gamepad=False, manual_rep
     layout = layout or (recorded or {}).get("layout", default)
     if gamepad or manual_replay:
         return layout, "gamepad"
-    if mode == "policy" and layout == "center-left":
+    if mode == "policy" and (layout == "center-left" or layout in PROP_PAIRS):
         return layout, "policy_ready"
     return layout, {"teleop": "ik", "script": "expert"}.get(mode, "joint")
 
 
-def camera_sensors(width, height, optical, top_down=False, review_views=False):
+def camera_sensors(width, height, *, top_down=False, review_views=False):
     import omni.usd
     from isaacsim.sensors.experimental.rtx import CameraSensor
     from .cameras import author_cameras, author_review_cameras
 
     stage = omni.usd.get_context().get_stage()
-    paths = author_cameras(stage, width, height, optical)
+    paths = author_cameras(stage, width, height)
     if top_down or review_views:
         paths.update(author_review_cameras(stage, width, height, overhead_only=not review_views))
     return {name: CameraSensor(path, resolution=(height, width), annotators=["rgb"])
@@ -140,7 +140,7 @@ def run_episode(env, args, seed, sensors, ctx, client=None, ros=None):
 
     if args.mode == "script":
         from .expert import CubeExpert
-        source = CubeExpert(args.urdf, cube_start, goal, previous, args.fps)
+        source = CubeExpert(args.urdf, cube_start, goal, previous, args.fps, over_cup=args.layout == DUCK_LAYOUT)
     if args.mode == "teleop":
         source = Desktop(end_effector(env)[0].cpu().numpy())
 
@@ -157,13 +157,13 @@ def run_episode(env, args, seed, sensors, ctx, client=None, ros=None):
                 "initial_tool_m": initial_tool.tolist(), "initial_articulation_base_m": initial_base.tolist(),
                 "layout": args.layout, "cube_start_m": cube_start.tolist(), "target_m": goal.tolist(),
                 "checkpoint": args.model_id if client is not None else None, "endpoint": args.endpoint,
-                "camera_profile": "calibration_file" if args.optical else "approximate_table_centered",
+                "camera_profile": "approximate_mount_relative",
                 "randomized": args.randomized, "device": args.device,
                 "prompt": args.prompt, "execute_steps": args.execute_steps, "rtc_min_execution_horizon": args.rtc_horizon,
                 "rotation_step_rad": args.rotation_step, "gripper_step_m": args.gripper_step,
                 "timings": []}
     if args.mode == "policy":
-        metadata.update(policy_context(args.model_id, args.prompt))
+        metadata.update(policy_context(args.model_id, args.prompt, layout=args.layout))
         metadata.update(policy_seconds=args.policy_seconds, center_success_s=None, full_success_s=None)
     recorder = ctx.enter_context(Episode(args.output / f"episode_{seed:04}.hdf5", args.fps, metadata))
     chunk = []
@@ -286,10 +286,9 @@ def main():
     p.add_argument("--device", default="cpu", help="Physics device; the RTX render path still uses the GPU")
     p.add_argument("--endpoint")
     p.add_argument("--ros-domain-id", type=int)
-    p.add_argument("--optical", type=Path)
     p.add_argument("--workbench", type=Path)
     p.add_argument("--replay", type=Path)
-    p.add_argument("--layout", choices=CUBE_LAYOUTS, help="Select the cube and placement-pad positions")
+    p.add_argument("--layout", choices=LAYOUTS, help="Select the tabletop objects and positions")
     p.add_argument("--seed", type=int)
     p.add_argument("--episodes", type=int, default=1)
     p.add_argument("--execute-steps", type=int, choices=range(1, 51), default=10)
@@ -331,25 +330,23 @@ def main():
             args.fps = args.fps or int(capture.attrs.get("fps", 30))
         args.randomized = args.randomized or bool(recorded.get("randomized"))
     if args.mode == "policy":
-        context = policy_context(args.model_id, args.prompt)
+        context = policy_context(args.model_id, args.prompt, layout=args.layout)
         args.prompt = context["prompt"]
         print("Policy evaluation:", json.dumps(context), flush=True)
     elif args.mode == "replay":
-        args.prompt = recorded.get("prompt") or args.prompt or CUBE_PROMPT
+        args.prompt = recorded.get("prompt") or args.prompt or scene_prompt(args.layout or recorded.get("layout"))
     else:
-        args.prompt = args.prompt or CUBE_PROMPT
+        args.prompt = args.prompt or scene_prompt(args.layout)
     args.manual_replay = recorded.get("mode")=="gamepad"
     if args.mode=="replay" and args.replay:
         with h5py.File(args.replay,"r") as f:
             stamps = f["rollout/sample_timestamp"]
             args.manual_replay |= bool(len(stamps)>args.fps*25 or (len(stamps) and stamps[-1]-stamps[0]>=25))
-            if args.optical is None and recorded.get("optical"):
-                args.optical=Path(recorded["optical"])
     args.seed = args.seed if args.seed is not None else int(recorded.get("seed", 1000))
     args.fps = args.fps or (20 if args.mode == "policy" else 30)
     args.layout, profile = scene_profile(args.mode, args.layout, recorded, gamepad=gamepad,
                                          manual_replay=args.manual_replay)
-    if args.layout not in CUBE_LAYOUTS:
+    if args.layout not in LAYOUTS:
         p.error(f"Unknown recorded layout {args.layout!r}")
     if not args.usd.is_file() or min(args.episodes, args.execute_steps, args.width, args.height) < 1:
         p.error("A valid USD and positive limits are required")
@@ -404,7 +401,7 @@ def main():
             env.reset(seed=args.seed)
             print(f"Physics tensors: robot={env.scene['robot'].data.joint_pos.torch.device}, "
                   f"cube={env.scene['cube'].data.root_pos_w.torch.device}", flush=True)
-            sensors = camera_sensors(args.width, args.height, args.optical, args.top_down, args.review_views)
+            sensors = camera_sensors(args.width, args.height, top_down=args.top_down, review_views=args.review_views)
             ros = None
             if args.ros_domain_id is not None:
                 from .ros_bridge import RosTelemetry
