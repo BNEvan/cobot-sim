@@ -6,5 +6,13 @@
     "checkpoint": "checkpoints/step_2000",
     "stats": "assets/wja/cobot_in_the_pot_40episodes/norm_stats.json",
     "prompt": "Open the pot lid, put the object into the pot, then close the lid."
+  },
+  "pi05_duck_cup_4999": {
+    "task": "duck_placement",
+    "task_label": "小黄鸭放入蓝杯",
+    "config": "pi05_duck_cup",
+    "checkpoint": "checkpoints/pi05_duck_cup_4999",
+    "stats": "assets/duck_cup_pi05/norm_stats.json",
+    "prompt": "Pick up the yellow rubber duck and put it into the blue cup."
   }
 }

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import h5py
 import numpy as np
 
-from .launch import default_model, registry
+from .launch import default_model, openpi_config, registry
 from .policy import CAMERAS, episode_prompt
 
 
@@ -111,7 +111,7 @@ def run(args, *, additional_inputs=()):
 def openpi_probe_config(repo_id, config_name):
     from openpi.training import config
 
-    original = config.get_config(config_name)
+    original = openpi_config(config_name)
     factory = original.data
     base = replace(factory.base_config or config.DataConfig(), prompt_from_task=True)
     repack, *remaining = factory.repack_transforms.inputs

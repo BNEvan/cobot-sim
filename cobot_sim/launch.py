@@ -17,6 +17,37 @@ def default_model():
     return next(iter(registry()), "")
 
 
+def openpi_config(name):
+    from openpi.training import config
+
+    if name != "pi05_duck_cup":
+        return config.get_config(name)
+
+    from openpi import transforms
+    from openpi.models.pi0_config import Pi0Config
+    from .policy import CAMERAS
+
+    fields = {
+        "images": {cam: f"observation.images.{cam}" for cam in CAMERAS},
+        "state": "observation.state",
+        "actions": "action",
+        "prompt": "prompt",
+    }
+    return config.TrainConfig(
+        name=name,
+        model=Pi0Config(pi05=True),
+        data=config.LeRobotAlohaDataConfig(
+            repo_id="local/duck_cup_pi05",
+            assets=config.AssetsConfig(asset_id="duck_cup_pi05"),
+            base_config=config.DataConfig(prompt_from_task=True),
+            # The demonstrations use Cobot joint radians and gripper gaps in metres.
+            adapt_to_pi=False,
+            use_delta_joint_actions=True,
+            repack_transforms=transforms.Group(inputs=[transforms.RepackTransform(fields)]),
+        ),
+    )
+
+
 def serve(args):
     bundle = args.migration.resolve()
     openpi = bundle / "runtime/openpi"
@@ -36,6 +67,7 @@ def serve(args):
             map(
                 str,
                 (
+                    Path(__file__).resolve().parent.parent,
                     rtc / "rtc_overlay",
                     rtc / "runtime_lib",
                     openpi / "src",

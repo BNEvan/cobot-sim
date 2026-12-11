@@ -6,8 +6,8 @@ from pathlib import Path
 from openpi.policies.policy_config import create_trained_policy
 from openpi.serving.websocket_policy_server import WebsocketPolicyServer
 from openpi.shared.normalize import deserialize_json
-from openpi.training.config import get_config
 from rtc_openpi.policy import RTCPolicy
+from cobot_sim.launch import openpi_config
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     policy = RTCPolicy(
         create_trained_policy(
-            get_config(args.config),
+            openpi_config(args.config),
             args.checkpoint,
             default_prompt=args.prompt,
             norm_stats=deserialize_json(Path(args.stats).read_text()),
